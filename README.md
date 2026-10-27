@@ -1,6 +1,6 @@
 # Guild Burapa API
 
-Spring Boot 4.1.2, Java 24, Maven, Spring Security and Firebase Admin SDK backend. `pom.xml` and `src/` are at this repository root; there is no nested `backend/` folder.
+Spring Boot 4.1.2, Java 25 LTS, Maven, Spring Security and Firebase Admin SDK backend. `pom.xml` and `src/` are at this repository root; there is no nested `backend/` folder.
 
 - API repository: https://github.com/NaphatTor/guild-burapa-API
 - Frontend: https://github.com/NaphatTor/guild-burapa-UI
@@ -9,24 +9,24 @@ Spring Boot 4.1.2, Java 24, Maven, Spring Security and Firebase Admin SDK backen
 
 ## Build and tests
 
-Use Java 24, not Java 25, and Maven 3.9+. Ordinary tests do not need Firebase credentials or running emulators:
+Use Java 25 LTS (verified with Temurin 25.0.5) and Maven 3.9+. Java 24 is rejected by Maven Enforcer. Set JAVA_HOME to your installed JDK 25 directory; the path below is an example. Ordinary tests do not need Firebase credentials or running emulators:
 
 ```powershell
-$env:JAVA_HOME = 'D:\Java\jdk-24.0.1'
+$env:JAVA_HOME = 'C:\tools\temurin-25'
 $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 $env:GOOGLE_APPLICATION_CREDENTIALS = ''
 $env:RUN_FIREBASE_LIVE_SMOKE = 'false'
 mvn clean verify
 ```
 
-The suite contains 59 tests: ordinarily 57 pass and two optional tests are skipped. With RUN_MIGRATION_EMULATOR_TEST=true against the existing Firestore Emulator at 8083, 58 pass and the live credential smoke is skipped. Do not enable that test without separate authorization for live access. If the global Maven mirror is unreachable, use temporary command-specific `-gs` and `-s` settings pointing to Maven Central, and remove the temporary file afterward. Never modify global settings or put settings/credentials in this repository.
+The suite contains 62 tests: ordinarily 60 pass and two optional tests are skipped. With RUN_MIGRATION_EMULATOR_TEST=true against the existing Firestore Emulator at 8083, 61 pass and the live credential smoke is skipped. Do not enable that test without separate authorization for live access. If the global Maven mirror is unreachable, use temporary command-specific `-gs` and `-s` settings pointing to Maven Central, and remove the temporary file afterward. Never modify global settings or put settings/credentials in this repository.
 
 ## Local Emulator Suite (owned only by this repository)
 
-Use Node 24.22.1 and Java 24. From this API repository root, start only:
+Use Node 24.22.1 and Java 25 LTS. From this API repository root, start only:
 
 ```powershell
-$env:JAVA_HOME = 'D:\Java\jdk-24.0.1'
+$env:JAVA_HOME = 'C:\tools\temurin-25'
 $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 $env:GOOGLE_APPLICATION_CREDENTIALS = ''
 npx --yes firebase-tools emulators:start --project burapa-ed6dd --only auth,firestore
@@ -48,7 +48,7 @@ Do not stop or reconfigure processes using 8080 or 4200.
 In another terminal at this API root, run:
 
 ```powershell
-$env:JAVA_HOME = 'D:\Java\jdk-24.0.1'
+$env:JAVA_HOME = 'C:\tools\temurin-25'
 $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 $env:GOOGLE_APPLICATION_CREDENTIALS = ''
 $env:FIREBASE_PROJECT_ID = 'burapa-ed6dd'
@@ -76,3 +76,7 @@ See [migration/README.md](migration/README.md) and its linked UI guide. scripts/
 ## Free hosting evaluation
 
 The owner requires no spending, no card and Firebase Hosting Spark; Cloud Run and a Blaze upgrade are excluded. See [the Render Free assessment](docs/free-hosting-assessment.md) for actual Java 24 memory/startup measurements, official provider limits and the pending Docker/container checks. No host is selected or deployed, and no application/production configuration was changed by this assessment.
+
+## Java 25 container preparation
+
+See [container-evaluation.md](docs/container-evaluation.md) for Dockerfile/.dockerignore, non-root runtime, required live CORS, platform PORT and six entrypoint checks. Docker Engine is unavailable locally, so image build, container health and 512 MB / 0.1-CPU measurements remain pending. Native clean verify passed on Temurin 25.0.5; no runtime credential, cloud resource or deployment was created. The linked initial hosting assessment preserves historical Java 24 measurements.

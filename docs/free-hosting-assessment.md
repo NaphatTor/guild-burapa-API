@@ -2,7 +2,9 @@
 
 Checked 2026-10-27. **Evaluation only; no provider has been selected or deployed.**
 
-Owner constraints: no spending, no card, no Cloud Run, no Firebase Blaze upgrade. Frontend remains Firebase Hosting Spark within its free quotas. Backend remains Spring Boot 4.1.2 and Java 24. No architecture, Angular configuration, production data or Firebase resource was changed.
+Follow-up: the owner subsequently approved Java 25 LTS and Angular cold-start handling. See [container-evaluation.md](container-evaluation.md) for current configuration and verified tests. All Java 24 timings below remain historical baseline evidence; they have not been relabeled as Java 25/container measurements.
+
+Owner constraints: no spending, no card, no Cloud Run, no Firebase Blaze upgrade. Frontend remains Firebase Hosting Spark within its free quotas. At this initial measurement Backend used Spring Boot 4.1.2 and Java 24. That initial assessment changed no application configuration or production resource.
 
 ## Candidates from official sources
 
@@ -46,7 +48,7 @@ Interpretation: preliminary native-process memory usage is encouraging, but **Re
 
 ## Container blocker and acceptance still pending
 
-Docker CLI 29.4.0 is installed, but the Linux Engine pipe `dockerDesktopLinuxEngine` is missing. A normal background launch of Docker Desktop and subsequent status checks did not make the Engine available. No Windows/WSL settings, account agreement or Docker subscription was changed. **No container build or container benchmark passed.** No Dockerfile, Cloud Run profile or provider configuration is being claimed as validated.
+Docker CLI 29.4.0 is installed, but the Linux Engine pipe `dockerDesktopLinuxEngine` is missing. A normal background launch of Docker Desktop and subsequent status checks did not make the Engine available. No Windows/WSL settings, account agreement or Docker subscription was changed. **No container build or container benchmark passed.** A Java 25 Dockerfile is now prepared in the follow-up; image/runtime checks are still pending. No Cloud Run configuration is included.
 
 Before selecting Render, restore the local Docker Engine and run the same application in Linux with a hard 512 MB memory limit, no swap allowance and 0.1 CPU. Use only an isolated local emulator network and synthetic users. The existing local profile rejects non-loopback emulator addresses; do not weaken that safeguard just to reach host emulators from a container. The container network/test configuration needs a reviewed solution and tests. No real Firebase credentials may be mounted for this benchmark.
 
@@ -55,12 +57,12 @@ Remaining acceptance includes:
 - Three constrained container starts, peak cgroup memory, OOM status and readiness time; image build and supported Java runtime verification.
 - Sustained reads and representative writes/conflicts, limited concurrency, and headroom under the 512 MB total limit. Do not translate the native figures into a claim of guaranteed capacity.
 - Provider wake-up acceptance after inactivity, only after separate authorization to create a free service. No keep-alive ping workaround is proposed.
-- Angular currently times out `/auth/me` after 10 seconds. Render's documented wake-up can exceed this. An explicit loading/retry plan is required before actual use; no UX code was changed in this assessment.
+- The initial Angular profile timeout was 10 seconds. The approved follow-up now shows connection progress/manual retry and bounds safe GET/HEAD to three 30-second attempts with 1/2-second delays. Provider wake-up acceptance is still pending.
 - Confirm external Firebase connectivity and the provider's service-initiated traffic policy. Do not assume a hobby service is exempt from suspension.
 
 ## Configuration work after a host decision
 
-Render runs JVM applications through Docker; a reviewed Dockerfile/.dockerignore is still required. Bind to 0.0.0.0 and the platform's PORT, use the live profile, explicit Hosting CORS origins and the real HTTPS API URL. Keep all Emulator variables absent in live mode. The API already rejects mixed live/emulator configuration. Current production URL remains a placeholder. See [Docker on Render](https://render.com/docs/docker).
+Render runs JVM applications through Docker; Dockerfile/.dockerignore is now prepared, but its build/runtime evaluation remains pending. Bind to 0.0.0.0 and the platform's PORT, use the live profile, explicit Hosting CORS origins and the real HTTPS API URL. Keep all Emulator variables absent in live mode. The API already rejects mixed live/emulator configuration. Current production URL remains a placeholder. See [Docker on Render](https://render.com/docs/docker).
 
 Firebase credentials outside Google Cloud need a reviewed runtime-only secret/identity mechanism. A service-account file must never enter Git, a Docker build layer, logs or browser assets. Render can copy secret files into the build context; use an allowlist build context/COPY instructions and explicitly exclude secrets. Runtime secret-file permissions must work for the non-root container user. No credential has been read, created or uploaded here. See [Render Docker secrets](https://render.com/docs/docker-secrets).
 
@@ -68,8 +70,8 @@ Production starter import remains blocked by the existing Emulator-only importer
 
 ## Java runtime decision
 
-Java 24 is retained for the application and every measurement. Temurin 24 ended availability in September 2025; its final listed build is 24.0.2+12. It is not a current free security-update stream.
+Java 25 LTS is now approved for the application; the measurements above were made with Java 24 and remain historical. Temurin 24 ended availability in September 2025; its final listed build is 24.0.2+12. It is not a current free security-update stream.
 
-Free alternatives to consider, without changing them automatically: Temurin **25 LTS** (availability at least September 2031), or **21 LTS** (at least December 2029). Moving to 25 requires explicit approval and build/runtime tests; moving to 21 also requires changing/rebuilding the Java 24 target and checking source compatibility. A Java 24 JAR cannot simply run on Java 21. Paid extended support is outside the owner's zero-cost constraint. Source: [Adoptium support roadmap](https://adoptium.net/support/).
+Free alternatives to consider, without changing them automatically: Temurin **25 LTS** (availability at least September 2031), or **21 LTS** (at least December 2029). The owner has approved 25 and native build/tests now pass; container checks remain pending; moving to 21 also requires changing/rebuilding the Java 24 target and checking source compatibility. A Java 24 JAR cannot simply run on Java 21. Paid extended support is outside the owner's zero-cost constraint. Source: [Adoptium support roadmap](https://adoptium.net/support/).
 
 Decision: retain Render Free as the first candidate, Railway Free as a credit-limited alternative, and do not select or deploy either until the remaining constraints and cold-start experience are accepted. No cloud resource, card or Blaze upgrade is authorized by this document.

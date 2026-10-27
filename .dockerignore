@@ -1,0 +1,22 @@
+# Allowlist: Render may put runtime secret files at the root of the build context.
+**
+!pom.xml
+!src/
+!src/**
+!docker/
+!docker/entrypoint.sh
+!Dockerfile
+!.dockerignore
+
+# Never admit credential-shaped files even beneath allowed source directories.
+**/.env*
+**/*.key
+**/*.pem
+**/*service-account*.json
+**/*firebase-adminsdk*.json
+**/credentials*.json
+**/migration-private/**
+**/emulator-data/**
+**/node_modules/**
+**/target/**
+**/.git/**
