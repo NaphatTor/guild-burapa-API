@@ -1,0 +1,17 @@
+spring:
+  application:
+    name: guild-seed-finder-api
+  profiles:
+    default: local
+server:
+  address: 127.0.0.1
+  port: ${SERVER_PORT:8081}
+  error:
+    include-message: never
+    include-stacktrace: never
+app:
+  firebase:
+    project-id: ${FIREBASE_PROJECT_ID:burapa-ed6dd}
+    emulator: false
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:4200,http://127.0.0.1:4200}

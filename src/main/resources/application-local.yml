@@ -1,0 +1,7 @@
+app:
+  firebase:
+    emulator: true
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:4201,http://127.0.0.1:4201}
+server:
+  port: ${SERVER_PORT:8082}

@@ -1,0 +1,66 @@
+package com.burapa.guildseedfinder.flower;
+
+import com.burapa.guildseedfinder.common.error.DataUnavailableException;
+import com.burapa.guildseedfinder.common.error.ConflictException;
+import com.google.cloud.firestore.DocumentSnapshot;
+import com.google.cloud.firestore.FieldValue;
+import com.google.cloud.firestore.Firestore;
+import org.springframework.stereotype.Repository;
+
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+
+@Repository
+public class FlowerDao {
+    private final Firestore firestore;
+
+    public FlowerDao(Firestore firestore) { this.firestore = firestore; }
+
+    public List<FlowerSummary> listActive() {
+        try {
+            return firestore.collection("flowers").whereEqualTo("active", true).get().get(5, TimeUnit.SECONDS)
+                    .getDocuments().stream().map(FlowerDao::map).toList();
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new DataUnavailableException();
+        } catch (ExecutionException | TimeoutException exception) {
+            throw new DataUnavailableException();
+        }
+    }
+
+    public FlowerSummary create(String name, String normalizedName, String flowerId, String createdByUid) {
+        var reference = firestore.collection("flowers").document(flowerId);
+        try {
+            return firestore.runTransaction(transaction -> {
+                var existing = transaction.get(reference).get();
+                if (existing.exists()) throw new ConflictException();
+                transaction.create(reference, Map.of(
+                        "name", name, "normalizedName", normalizedName, "active", true,
+                        "createdByUid", createdByUid, "createdAt", FieldValue.serverTimestamp(),
+                        "updatedAt", FieldValue.serverTimestamp()));
+                return new FlowerSummary(flowerId, name, normalizedName, true);
+            }).get(10, TimeUnit.SECONDS);
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new DataUnavailableException();
+        } catch (ExecutionException exception) {
+            if (exception.getCause() instanceof ConflictException conflict) throw conflict;
+            throw new DataUnavailableException();
+        } catch (TimeoutException exception) {
+            throw new DataUnavailableException();
+        }
+    }
+
+    private static FlowerSummary map(DocumentSnapshot document) {
+        var data = document.getData();
+        if (data == null || !(data.get("name") instanceof String name) || name.isBlank()
+                || !(data.get("normalizedName") instanceof String normalizedName) || normalizedName.isBlank()
+                || !(data.get("active") instanceof Boolean active) || !active) {
+            throw new DataUnavailableException();
+        }
+        return new FlowerSummary(document.getId(), name, normalizedName, true);
+    }
+}

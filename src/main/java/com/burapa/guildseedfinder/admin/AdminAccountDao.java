@@ -1,0 +1,177 @@
+package com.burapa.guildseedfinder.admin;
+
+import com.burapa.guildseedfinder.auth.UserProfile;
+import com.burapa.guildseedfinder.auth.UserRole;
+import com.burapa.guildseedfinder.common.error.ConflictException;
+import com.burapa.guildseedfinder.common.error.DataUnavailableException;
+import com.burapa.guildseedfinder.common.error.InvalidRequestException;
+import com.burapa.guildseedfinder.common.error.ResourceNotFoundException;
+import com.google.cloud.firestore.DocumentSnapshot;
+import com.google.cloud.firestore.FieldValue;
+import com.google.cloud.firestore.Firestore;
+import com.google.cloud.firestore.Transaction;
+import org.springframework.stereotype.Repository;
+
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+
+@Repository
+public class AdminAccountDao {
+    private final Firestore firestore;
+
+    public AdminAccountDao(Firestore firestore) { this.firestore = firestore; }
+
+    PendingAccount reserve(AdminRequests.AccountCreate request) {
+        var index = firestore.collection("usernames").document(request.username());
+        String proposedUid = UUID.randomUUID().toString();
+        return AdminFirestore.await(firestore.runTransaction(transaction -> {
+            var reservation = transaction.get(index).get();
+            requireMember(transaction, request.memberId());
+            if (reservation.exists()) {
+                String uid = reservation.getString("uid");
+                if (!"PROVISIONING".equals(reservation.getString("state")) || uid == null
+                        || !request.username().equals(reservation.getString("username"))
+                        || !request.role().name().equals(reservation.getString("role"))
+                        || !Objects.equals(request.memberId(), reservation.getString("memberId")))
+                    throw new ConflictException();
+                return new PendingAccount(uid, request.username(), request.role(), request.memberId());
+            }
+            // Cover existing manually provisioned profiles that predate the username reservation index.
+            var existingUsers = transaction.get(firestore.collection("users")).get();
+            for (var user : existingUsers.getDocuments()) {
+                Object raw = user.get("username");
+                if (raw instanceof String username
+                        && request.username().equals(username.trim().toLowerCase(Locale.ROOT)))
+                    throw new ConflictException();
+            }
+            var pending = new PendingAccount(proposedUid, request.username(), request.role(), request.memberId());
+            var values = metadata(pending);
+            values.put("state", "PROVISIONING");
+            values.put("createdAt", FieldValue.serverTimestamp());
+            values.put("updatedAt", FieldValue.serverTimestamp());
+            transaction.create(index, values);
+            return pending;
+        }));
+    }
+
+    void prepare(PendingAccount pending) {
+        var user = firestore.collection("users").document(pending.uid());
+        AdminFirestore.await(firestore.runTransaction(transaction -> {
+            String state = requireReservation(transaction, pending);
+            var existing = transaction.get(user).get();
+            requireMember(transaction, pending.memberId());
+            if (existing.exists()) {
+                requireMatchingProfile(existing, pending);
+                if (!"ACTIVE".equals(state) && !Boolean.TRUE.equals(existing.get("provisioning")))
+                    throw new ConflictException();
+            } else {
+                if (!"PROVISIONING".equals(state)) throw new DataUnavailableException();
+                var values = metadata(pending);
+                values.put("internalEmail", pending.internalEmail());
+                values.put("active", false);
+                values.put("provisioning", true);
+                values.put("createdAt", FieldValue.serverTimestamp());
+                values.put("updatedAt", FieldValue.serverTimestamp());
+                transaction.create(user, values);
+            }
+            return null;
+        }));
+    }
+
+    UserProfile activate(PendingAccount pending) {
+        var user = firestore.collection("users").document(pending.uid());
+        var index = firestore.collection("usernames").document(pending.username());
+        return AdminFirestore.await(firestore.runTransaction(transaction -> {
+            String state = requireReservation(transaction, pending);
+            var existing = transaction.get(user).get();
+            requireMember(transaction, pending.memberId());
+            if (!existing.exists()) throw new DataUnavailableException();
+            requireMatchingProfile(existing, pending);
+            if ("ACTIVE".equals(state)) return profile(existing);
+            if (!Boolean.TRUE.equals(existing.get("provisioning"))) throw new ConflictException();
+            transaction.update(user, Map.of("active", true, "provisioning", false, "updatedAt", FieldValue.serverTimestamp()));
+            transaction.update(index, Map.of("state", "ACTIVE", "updatedAt", FieldValue.serverTimestamp()));
+            return new UserProfile(pending.uid(), pending.username(), pending.role(), pending.memberId(), true);
+        }));
+    }
+
+    UserProfile get(String uid) {
+        var document = AdminFirestore.await(firestore.collection("users").document(uid).get());
+        return managedProfile(document);
+    }
+
+    UserProfile patch(String uid, AdminRequests.AccountPatch patch) {
+        var reference = firestore.collection("users").document(uid);
+        return AdminFirestore.await(firestore.runTransaction(transaction -> {
+            var document = transaction.get(reference).get();
+            UserProfile desired = AdminRequests.merge(managedProfile(document), patch);
+            requireMember(transaction, desired.memberId());
+            var values = new HashMap<String, Object>();
+            values.put("role", desired.role().name());
+            values.put("memberId", desired.memberId());
+            values.put("active", desired.active());
+            values.put("updatedAt", FieldValue.serverTimestamp());
+            transaction.update(reference, values);
+            return desired;
+        }));
+    }
+
+    private String requireReservation(Transaction transaction, PendingAccount pending) throws Exception {
+        var document = transaction.get(firestore.collection("usernames").document(pending.username())).get();
+        if (!document.exists() || !pending.uid().equals(document.get("uid"))
+                || !pending.username().equals(document.get("username"))
+                || !pending.role().name().equals(document.get("role"))
+                || !Objects.equals(pending.memberId(), document.get("memberId"))) throw new ConflictException();
+        Object state = document.get("state");
+        if (!(state instanceof String text) || !(text.equals("PROVISIONING") || text.equals("ACTIVE")))
+            throw new DataUnavailableException();
+        return text;
+    }
+
+    private void requireMember(Transaction transaction, String memberId) throws Exception {
+        if (memberId == null) return;
+        var document = transaction.get(firestore.collection("members").document(memberId)).get();
+        if (!document.exists()) throw new InvalidRequestException();
+    }
+
+    private static Map<String, Object> metadata(PendingAccount pending) {
+        var result = new HashMap<String, Object>();
+        result.put("uid", pending.uid());
+        result.put("username", pending.username());
+        result.put("role", pending.role().name());
+        result.put("memberId", pending.memberId());
+        return result;
+    }
+
+    private static UserProfile managedProfile(DocumentSnapshot document) {
+        if (!document.exists()) throw new ResourceNotFoundException();
+        if (Boolean.TRUE.equals(document.get("provisioning"))) throw new ConflictException();
+        return profile(document);
+    }
+
+    private static void requireMatchingProfile(DocumentSnapshot document, PendingAccount pending) {
+        UserProfile stored = profile(document);
+        if (!stored.uid().equals(pending.uid()) || !stored.username().equals(pending.username())
+                || stored.role() != pending.role() || !Objects.equals(stored.memberId(), pending.memberId()))
+            throw new ConflictException();
+    }
+
+    private static UserProfile profile(DocumentSnapshot document) {
+        var data = document.getData();
+        if (data == null || !document.getId().equals(data.get("uid"))
+                || !(data.get("username") instanceof String username) || !username.matches("[A-Za-z0-9._-]{3,50}")
+                || !(data.get("role") instanceof String roleName)
+                || !(data.get("active") instanceof Boolean active)) throw new DataUnavailableException();
+        UserRole role;
+        try { role = UserRole.valueOf(roleName); }
+        catch (IllegalArgumentException exception) { throw new DataUnavailableException(); }
+        Object member = data.get("memberId");
+        if ((member != null && !(member instanceof String))
+                || (role == UserRole.MEMBER && (!(member instanceof String text) || text.isBlank())))
+            throw new DataUnavailableException();
+        return new UserProfile(document.getId(), username, role, (String) member, active);
+    }
+}

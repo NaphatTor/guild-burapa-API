@@ -1,0 +1,18 @@
+package com.burapa.guildseedfinder.auth;
+
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Service;
+
+@Service
+public class FirestoreUserProfileResolver implements UserProfileResolver {
+    private final UserDao users;
+
+    public FirestoreUserProfileResolver(UserDao users) { this.users = users; }
+
+    @Override
+    public UserProfile requireActive(String uid) {
+        var profile = users.findByUid(uid).orElseThrow(() -> new AccessDeniedException("User profile is missing or invalid."));
+        if (!profile.active()) throw new AccessDeniedException("User account is inactive.");
+        return profile;
+    }
+}

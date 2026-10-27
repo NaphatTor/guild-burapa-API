@@ -1,0 +1,70 @@
+package com.burapa.guildseedfinder.admin;
+
+import com.burapa.guildseedfinder.common.error.ConflictException;
+import com.burapa.guildseedfinder.common.error.DataUnavailableException;
+import com.burapa.guildseedfinder.common.error.InvalidRequestException;
+import com.burapa.guildseedfinder.common.error.ResourceNotFoundException;
+import com.google.firebase.auth.AuthErrorCode;
+import com.google.firebase.ErrorCode;
+import com.google.firebase.auth.FirebaseAuth;
+import com.google.firebase.auth.FirebaseAuthException;
+import com.google.firebase.auth.UserRecord;
+import org.springframework.stereotype.Component;
+
+@Component
+public class FirebaseAccountClient {
+    private final FirebaseAuth auth;
+
+    public FirebaseAccountClient(FirebaseAuth auth) { this.auth = auth; }
+
+    void ensureUser(PendingAccount pending, String password) {
+        try {
+            try {
+                requireMatchingEmail(auth.getUser(pending.uid()), pending);
+                return;
+            } catch (FirebaseAuthException exception) {
+                if (exception.getAuthErrorCode() != AuthErrorCode.USER_NOT_FOUND) throw exception;
+            }
+            try {
+                auth.createUser(new UserRecord.CreateRequest().setUid(pending.uid())
+                        .setEmail(pending.internalEmail()).setPassword(password).setDisabled(true));
+            } catch (FirebaseAuthException exception) {
+                if (exception.getAuthErrorCode() != AuthErrorCode.UID_ALREADY_EXISTS
+                        && exception.getAuthErrorCode() != AuthErrorCode.EMAIL_ALREADY_EXISTS) throw exception;
+                // A concurrent retry can have created this UID. Never attach an unrelated Auth user.
+                try { requireMatchingEmail(auth.getUser(pending.uid()), pending); }
+                catch (FirebaseAuthException lookup) {
+                    if (lookup.getAuthErrorCode() == AuthErrorCode.USER_NOT_FOUND) throw new ConflictException();
+                    throw lookup;
+                }
+            }
+        } catch (FirebaseAuthException exception) {
+            throw mapped(exception);
+        } catch (IllegalArgumentException exception) {
+            throw new InvalidRequestException();
+        }
+    }
+
+    void enable(String uid) {
+        try { auth.updateUser(new UserRecord.UpdateRequest(uid).setDisabled(false)); }
+        catch (FirebaseAuthException exception) { throw mapped(exception); }
+    }
+
+    void resetPassword(String uid, String password) {
+        try { auth.updateUser(new UserRecord.UpdateRequest(uid).setPassword(password)); }
+        catch (FirebaseAuthException exception) { throw mapped(exception); }
+        catch (IllegalArgumentException exception) { throw new InvalidRequestException(); }
+    }
+
+    private static void requireMatchingEmail(UserRecord user, PendingAccount pending) {
+        if (!pending.internalEmail().equals(user.getEmail())) throw new ConflictException();
+    }
+
+    private static RuntimeException mapped(FirebaseAuthException exception) {
+        if (exception.getErrorCode() == ErrorCode.INVALID_ARGUMENT) return new InvalidRequestException();
+        if (exception.getAuthErrorCode() == AuthErrorCode.EMAIL_ALREADY_EXISTS
+                || exception.getAuthErrorCode() == AuthErrorCode.UID_ALREADY_EXISTS) return new ConflictException();
+        if (exception.getAuthErrorCode() == AuthErrorCode.USER_NOT_FOUND) return new ResourceNotFoundException();
+        return new DataUnavailableException(); // Never propagate SDK exception messages or request payloads.
+    }
+}

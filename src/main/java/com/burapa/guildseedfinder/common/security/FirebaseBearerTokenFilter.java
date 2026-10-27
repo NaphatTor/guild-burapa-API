@@ -1,0 +1,77 @@
+package com.burapa.guildseedfinder.common.security;
+
+import com.burapa.guildseedfinder.auth.UserProfileResolver;
+import com.burapa.guildseedfinder.common.error.DataUnavailableException;
+import com.burapa.guildseedfinder.common.error.ApiErrorCode;
+import com.burapa.guildseedfinder.common.error.ApiErrorWriter;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.http.HttpHeaders;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
+import org.springframework.stereotype.Component;
+import org.springframework.web.filter.OncePerRequestFilter;
+
+import java.io.IOException;
+import java.util.Collections;
+import java.util.List;
+
+@Component
+public class FirebaseBearerTokenFilter extends OncePerRequestFilter {
+    private final IdTokenVerifier verifier;
+    private final UserProfileResolver profiles;
+    private final ApiErrorWriter errors;
+
+    public FirebaseBearerTokenFilter(IdTokenVerifier verifier, UserProfileResolver profiles, ApiErrorWriter errors) {
+        this.verifier = verifier;
+        this.profiles = profiles;
+        this.errors = errors;
+    }
+
+    @Override
+    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
+            throws ServletException, IOException {
+        var headers = Collections.list(request.getHeaders(HttpHeaders.AUTHORIZATION));
+        if (headers.isEmpty()) {
+            chain.doFilter(request, response);
+            return;
+        }
+        String header = headers.getFirst();
+        if (headers.size() != 1 || !header.regionMatches(true, 0, "Bearer ", 0, 7)
+                || header.length() <= 7 || header.substring(7).chars().anyMatch(Character::isWhitespace)) {
+            errors.write(response, 401, ApiErrorCode.AUTHENTICATION_REQUIRED);
+            return;
+        }
+        try {
+            String uid = verifier.verifyUid(header.substring(7));
+            if (uid == null || uid.isBlank()) throw new org.springframework.security.authentication.BadCredentialsException("Missing UID");
+            var profile = profiles.requireActive(uid);
+            var authentication = UsernamePasswordAuthenticationToken.authenticated(profile, null,
+                    List.of(new SimpleGrantedAuthority("ROLE_" + profile.role().name())));
+            authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+            var context = SecurityContextHolder.createEmptyContext();
+            context.setAuthentication(authentication);
+            SecurityContextHolder.setContext(context);
+        } catch (AuthenticationException exception) {
+            SecurityContextHolder.clearContext();
+            response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Bearer");
+            errors.write(response, 401, ApiErrorCode.AUTHENTICATION_REQUIRED);
+            return;
+        } catch (AccessDeniedException exception) {
+            SecurityContextHolder.clearContext();
+            errors.write(response, 403, ApiErrorCode.ACCESS_DENIED);
+            return;
+        } catch (DataUnavailableException exception) {
+            SecurityContextHolder.clearContext();
+            errors.write(response, 503, ApiErrorCode.DATA_UNAVAILABLE);
+            return;
+        }
+        chain.doFilter(request, response);
+    }
+}

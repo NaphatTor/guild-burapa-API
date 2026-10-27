@@ -1,0 +1,78 @@
+package com.burapa.guildseedfinder.common.firebase;
+
+import com.google.auth.oauth2.AccessToken;
+import com.google.auth.oauth2.GoogleCredentials;
+import com.google.cloud.firestore.Firestore;
+import com.google.cloud.firestore.FirestoreOptions;
+import com.google.firebase.FirebaseApp;
+import com.google.firebase.FirebaseOptions;
+import com.google.firebase.auth.FirebaseAuth;
+import com.google.firebase.cloud.FirestoreClient;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+import java.io.IOException;
+import java.util.Date;
+
+@Configuration(proxyBeanMethods = false)
+@EnableConfigurationProperties(FirebaseProperties.class)
+public class FirebaseConfiguration {
+    @Bean(destroyMethod = "delete")
+    FirebaseApp firebaseApp(FirebaseProperties properties) {
+        String authHost = System.getenv("FIREBASE_AUTH_EMULATOR_HOST");
+        String firestoreHost = System.getenv("FIRESTORE_EMULATOR_HOST");
+        validateMode(properties.emulator(), authHost, firestoreHost);
+        var options = FirebaseOptions.builder().setProjectId(properties.projectId());
+        if (properties.emulator()) {
+            // Placeholder credential is used only after both loopback emulator hosts are validated.
+            options.setCredentials(GoogleCredentials.create(new AccessToken("emulator-only", new Date(Long.MAX_VALUE))));
+        } else {
+            try {
+                // Let the SDK load ADC. Do not inspect, copy, log, or serialize credential contents.
+                options.setCredentials(GoogleCredentials.getApplicationDefault());
+            } catch (IOException exception) {
+                throw new IllegalStateException("Firebase ADC could not be loaded. Check external credential configuration.");
+            }
+        }
+        return FirebaseApp.initializeApp(options.build(), "guild-seed-finder-backend");
+    }
+
+    static void validateMode(boolean emulator, String authHost, String firestoreHost) {
+        if (emulator) {
+            if (!isLoopbackHost(authHost) || !isLoopbackHost(firestoreHost)) {
+                throw new IllegalStateException("Local profile requires both Firebase emulator hosts on loopback.");
+            }
+        } else if (hasText(authHost) || hasText(firestoreHost)) {
+            // Admin Auth accepts unsigned emulator tokens when its emulator environment variable is set.
+            throw new IllegalStateException("Live profile must not have Firebase emulator environment variables.");
+        }
+    }
+
+    private static boolean isLoopbackHost(String host) {
+        if (host == null || !host.matches("(127\\.0\\.0\\.1|localhost):[0-9]{1,5}")) return false;
+        int port = Integer.parseInt(host.substring(host.lastIndexOf(':') + 1));
+        return port > 0 && port <= 65535;
+    }
+
+    private static boolean hasText(String value) {
+        return value != null && !value.isBlank();
+    }
+
+    @Bean
+    FirebaseAuth firebaseAuth(FirebaseApp firebaseApp) {
+        return FirebaseAuth.getInstance(firebaseApp);
+    }
+
+    @Bean(destroyMethod = "close")
+    Firestore firestore(FirebaseApp firebaseApp, FirebaseProperties properties) {
+        if (properties.emulator()) {
+            // Let the Firestore SDK configure emulator transport and credentials together.
+            // Explicit NoCredentials or the Admin SDK's credential override breaks this setup.
+            return FirestoreOptions.newBuilder().setProjectId(properties.projectId())
+                    .setEmulatorHost(System.getenv("FIRESTORE_EMULATOR_HOST"))
+                    .build().getService();
+        }
+        return FirestoreClient.getFirestore(firebaseApp);
+    }
+}

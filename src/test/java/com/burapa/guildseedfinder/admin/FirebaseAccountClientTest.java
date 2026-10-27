@@ -1,0 +1,59 @@
+package com.burapa.guildseedfinder.admin;
+
+import com.burapa.guildseedfinder.auth.UserRole;
+import com.burapa.guildseedfinder.common.error.ConflictException;
+import com.burapa.guildseedfinder.common.error.DataUnavailableException;
+import com.burapa.guildseedfinder.common.error.ResourceNotFoundException;
+import com.google.firebase.auth.AuthErrorCode;
+import com.google.firebase.auth.FirebaseAuth;
+import com.google.firebase.auth.FirebaseAuthException;
+import com.google.firebase.auth.UserRecord;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+
+class FirebaseAccountClientTest {
+    private final FirebaseAuth auth = mock(FirebaseAuth.class);
+    private final FirebaseAccountClient client = new FirebaseAccountClient(auth);
+    private final PendingAccount pending = new PendingAccount("uid", "member1", UserRole.MEMBER, "member-1");
+
+    @Test
+    void retryOfOwnedAuthUserDoesNotReplaceItsPassword() throws Exception {
+        UserRecord existing = mock(UserRecord.class);
+        when(existing.getEmail()).thenReturn(pending.internalEmail()); when(auth.getUser("uid")).thenReturn(existing);
+        client.ensureUser(pending, "test123");
+        verify(auth, never()).createUser(any()); verify(auth, never()).updateUser(any());
+    }
+
+    @Test
+    void unrelatedAuthUserCannotBeAdopted() throws Exception {
+        UserRecord existing = mock(UserRecord.class); when(existing.getEmail()).thenReturn("other@example.test");
+        when(auth.getUser("uid")).thenReturn(existing);
+        assertThrows(ConflictException.class, () -> client.ensureUser(pending, "test123"));
+        verify(auth, never()).updateUser(any()); verify(auth, never()).createUser(any());
+    }
+
+    @Test
+    void missingUserIsCreatedButSdkFailuresAreSanitized() throws Exception {
+        var missing = error(AuthErrorCode.USER_NOT_FOUND);
+        var unavailable = error(null);
+        when(auth.getUser("uid")).thenThrow(missing);
+        client.ensureUser(pending, "test123"); verify(auth).createUser(any());
+        when(auth.updateUser(any())).thenThrow(unavailable);
+        assertThrows(DataUnavailableException.class, () -> client.resetPassword("uid", "test123"));
+    }
+
+    @Test
+    void missingResetTargetMapsToNotFound() throws Exception {
+        var missing = error(AuthErrorCode.USER_NOT_FOUND);
+        when(auth.updateUser(any())).thenThrow(missing);
+        assertThrows(ResourceNotFoundException.class, () -> client.resetPassword("uid", "test123"));
+    }
+
+    private static FirebaseAuthException error(AuthErrorCode code) {
+        var error = mock(FirebaseAuthException.class); when(error.getAuthErrorCode()).thenReturn(code);
+        when(error.getMessage()).thenReturn("sensitive SDK detail"); return error;
+    }
+}

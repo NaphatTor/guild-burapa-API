@@ -1,0 +1,15 @@
+package com.burapa.guildseedfinder.common.error;
+
+public enum ApiErrorCode {
+    AUTHENTICATION_REQUIRED("Authentication is required."),
+    ACCESS_DENIED("Access is denied."),
+    INVALID_REQUEST("Request is invalid."),
+    NOT_FOUND("Resource was not found."),
+    CONFLICT("Resource already exists or changed."),
+    DATA_UNAVAILABLE("The data service is unavailable.");
+
+    private final String message;
+
+    ApiErrorCode(String message) { this.message = message; }
+    public String message() { return message; }
+}

@@ -1,0 +1,20 @@
+target/
+.env
+.env.*
+!.env.example
+*.log
+*.key
+*.pem
+*service-account*.json
+*firebase-adminsdk*.json
+
+# Firebase local runtime, never source
+.firebase/
+firebase/emulator-data/
+node_modules/
+.cache/
+.angular/
+*.tmp
+*.temp
+# The authoritative plan is linked from the UI repo
+/docs/database-api-plan.md

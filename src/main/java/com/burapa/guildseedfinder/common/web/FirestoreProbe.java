@@ -1,0 +1,30 @@
+package com.burapa.guildseedfinder.common.web;
+
+import com.google.cloud.firestore.Firestore;
+import org.springframework.stereotype.Component;
+
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+
+@Component
+public class FirestoreProbe {
+    private final Firestore firestore;
+
+    public FirestoreProbe(Firestore firestore) { this.firestore = firestore; }
+
+    public boolean isReady() {
+        // Read one fixed document; it need not exist. No data is created or returned.
+        var pending = firestore.document("_health/connectivity").get();
+        try {
+            pending.get(5, TimeUnit.SECONDS);
+            return true;
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            return false;
+        } catch (ExecutionException | TimeoutException exception) {
+            pending.cancel(true);
+            return false;
+        }
+    }
+}
