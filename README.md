@@ -65,7 +65,7 @@ Firestore rules deny all direct client access; Angular uses `/api/v1`. The backe
 
 ## Acceptance and exclusions
 
-The original local integration passed API/HttpClient checks, ownership/ADMIN access, concurrency conflicts, direct Firestore denial and an isolated Firestore outage. These historical checks do not establish production readiness or a repeatable checked-in emulator integration suite. Starter-only migration dry-run/apply/rerun is verified with the checked-in importer Emulator test; actual-browser migration, two-device/redeploy persistence, backup/restore and rollback remain pending in the UI plan. The UI production URL is still a deployment blocker. Nothing in this README authorizes deployment.
+The original local integration passed API/HttpClient checks, ownership/ADMIN access, concurrency conflicts, direct Firestore denial and an isolated Firestore outage. These historical checks do not establish production readiness or a repeatable checked-in emulator integration suite. Starter-only migration dry-run/apply/rerun is verified with the checked-in importer Emulator test; the owner confirmed starter-only source and no browser export is needed. Two-device/redeploy persistence, backup/restore and rollback remain pending in the UI plan. The UI production URL is still a deployment blocker. Nothing in this README authorizes deployment.
 
 Do not commit service-account files, private keys, real tokens/passwords, emulator exports, `target/`, dependencies, logs or caches. Emulator state and old development fixtures were deliberately not copied during the repository split.
 
