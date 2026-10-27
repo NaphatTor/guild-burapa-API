@@ -72,3 +72,7 @@ Do not commit service-account files, private keys, real tokens/passwords, emulat
 ## Legacy migration
 
 See [migration/README.md](migration/README.md) and its linked UI guide. scripts/migrate.ps1 defaults to offline validation, supports read-only Emulator preflight and requires explicit -Apply for writes. Only loopback Firestore 8083/project burapa-ed6dd is accepted. Keep private exports, mappings and reports under ignored migration-private/. No Auth accounts or ADMIN roles are created by the importer, and no credentials are needed.
+
+## Free hosting evaluation
+
+The owner requires no spending, no card and Firebase Hosting Spark; Cloud Run and a Blaze upgrade are excluded. See [the Render Free assessment](docs/free-hosting-assessment.md) for actual Java 24 memory/startup measurements, official provider limits and the pending Docker/container checks. No host is selected or deployed, and no application/production configuration was changed by this assessment.
