@@ -19,7 +19,7 @@ $env:RUN_FIREBASE_LIVE_SMOKE = 'false'
 mvn clean verify
 ```
 
-The suite has 49 passing tests and one opt-in live credential smoke test skipped. Do not enable that test without separate authorization for live access. If the global Maven mirror is unreachable, use temporary command-specific `-gs` and `-s` settings pointing to Maven Central, and remove the temporary file afterward. Never modify global settings or put settings/credentials in this repository.
+The suite contains 59 tests: ordinarily 57 pass and two optional tests are skipped. With RUN_MIGRATION_EMULATOR_TEST=true against the existing Firestore Emulator at 8083, 58 pass and the live credential smoke is skipped. Do not enable that test without separate authorization for live access. If the global Maven mirror is unreachable, use temporary command-specific `-gs` and `-s` settings pointing to Maven Central, and remove the temporary file afterward. Never modify global settings or put settings/credentials in this repository.
 
 ## Local Emulator Suite (owned only by this repository)
 
@@ -65,6 +65,10 @@ Firestore rules deny all direct client access; Angular uses `/api/v1`. The backe
 
 ## Acceptance and exclusions
 
-The original local integration passed API/HttpClient checks, ownership/ADMIN access, concurrency conflicts, direct Firestore denial and an isolated Firestore outage. These historical checks do not establish production readiness or a repeatable checked-in emulator integration suite. Migration, two-device/redeploy persistence, backup/restore and rollback remain pending in the UI plan. The UI production URL is still a deployment blocker. Nothing in this README authorizes deployment.
+The original local integration passed API/HttpClient checks, ownership/ADMIN access, concurrency conflicts, direct Firestore denial and an isolated Firestore outage. These historical checks do not establish production readiness or a repeatable checked-in emulator integration suite. Starter-only migration dry-run/apply/rerun is verified with the checked-in importer Emulator test; actual-browser migration, two-device/redeploy persistence, backup/restore and rollback remain pending in the UI plan. The UI production URL is still a deployment blocker. Nothing in this README authorizes deployment.
 
 Do not commit service-account files, private keys, real tokens/passwords, emulator exports, `target/`, dependencies, logs or caches. Emulator state and old development fixtures were deliberately not copied during the repository split.
+
+## Legacy migration
+
+See [migration/README.md](migration/README.md) and its linked UI guide. scripts/migrate.ps1 defaults to offline validation, supports read-only Emulator preflight and requires explicit -Apply for writes. Only loopback Firestore 8083/project burapa-ed6dd is accepted. Keep private exports, mappings and reports under ignored migration-private/. No Auth accounts or ADMIN roles are created by the importer, and no credentials are needed.

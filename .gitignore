@@ -18,3 +18,7 @@ node_modules/
 *.temp
 # The authoritative plan is linked from the UI repo
 /docs/database-api-plan.md
+
+# Private exports, mappings and migration reports must never enter Git
+migration-private/
+legacy-export*.json

@@ -1,0 +1,126 @@
+package com.burapa.guildseedfinder.migration;
+
+import com.google.cloud.firestore.*;
+import java.util.*;
+import java.util.concurrent.TimeUnit;
+
+/** Emulator-only additive importer. No deletion, Auth operation, user provisioning or metadata overwrite. */
+public final class MigrationStore {
+    public static final String PROJECT = "burapa-ed6dd";
+    private final Firestore db;
+    public record Delta(int created, int updated, int unchanged, int skipped) {}
+    public record Result(Delta members, Delta flowers, Delta seeds) {}
+    public MigrationStore(Firestore db) { this.db = db; }
+    public static String requireEmulatorHost(String host) {
+        if (!"127.0.0.1:8083".equals(host) && !"localhost:8083".equals(host)) throw new IllegalArgumentException("EMULATOR_HOST_REQUIRED_8083");
+        return host;
+    }
+    public static Firestore connect(String host) {
+        return FirestoreOptions.newBuilder().setProjectId(PROJECT).setEmulatorHost(requireEmulatorHost(host)).build().getService();
+    }
+    private static <T> T await(com.google.api.core.ApiFuture<T> future) throws Exception { return future.get(30, TimeUnit.SECONDS); }
+    private static long version(DocumentSnapshot document) {
+        Object value = document.get("seedVersion");
+        if (!(value instanceof Number number) || number.longValue() < 0 || number.longValue() >= 9_007_199_254_740_991L
+          || number.doubleValue() != number.longValue()) throw new IllegalStateException("INVALID_EXISTING_SEED_VERSION");
+        return number.longValue();
+    }
+    public Result inspect(MigrationPlan plan) throws Exception {
+        int newMembers = 0, newFlowers = 0, newSeeds = 0, oldSeeds = 0, updatedMembers = 0;
+        var allMembers = await(db.collection("members").get()).getDocuments();
+        for (var member : plan.members.values()) {
+            var sameName = allMembers.stream().filter(doc -> member.gameName().equals(doc.get("gameName"))).toList();
+            if (sameName.size() > 1 || (!member.mapped() && sameName.stream().anyMatch(doc -> !doc.getId().equals(member.memberId()))))
+                plan.error("EXISTING_MEMBER_REQUIRES_EXPLICIT_MAPPING", "members");
+            var reference = db.collection("members").document(member.memberId());
+            var document = await(reference.get());
+            if (!document.exists()) newMembers++;
+            else {
+                version(document);
+                if (!(document.get("gameName") instanceof String name) || name.isBlank() || name.length() > 100
+                  || !(document.get("active") instanceof Boolean) || (document.get("nickname") != null && !(document.get("nickname") instanceof String)))
+                    plan.error("INVALID_EXISTING_MEMBER", "members");
+                if (!Objects.equals(document.get("gameName"), member.gameName()) && !member.mapped()) plan.error("MEMBER_ID_IDENTITY_CONFLICT", "members");
+                if (!Objects.equals(document.get("gameName"), member.gameName()) || !Objects.equals(document.get("nickname"), member.nickname())
+                  || !Objects.equals(document.get("active"), member.active())) plan.warn("EXISTING_MEMBER_METADATA_PRESERVED", "members");
+            }
+            var current = await(reference.collection("seeds").get()).getDocuments();
+            var union = new HashSet<String>(); current.forEach(seed -> union.add(seed.getId()));
+            int before = newSeeds;
+            for (String id : plan.seeds.get(member.gameName())) { if (union.add(id)) newSeeds++; else oldSeeds++; }
+            if (document.exists() && newSeeds > before) updatedMembers++;
+            if (union.size() > 400) plan.error("EXISTING_AND_IMPORTED_SEEDS_EXCEED_400", "memberSeeds");
+        }
+        for (var flower : plan.flowers.values()) {
+            var document = await(db.collection("flowers").document(flower.flowerId()).get());
+            if (!document.exists()) newFlowers++;
+            else {
+                if (!(document.get("name") instanceof String name) || name.isBlank() || !(document.get("active") instanceof Boolean)) plan.error("INVALID_EXISTING_FLOWER", "flowers");
+                if (!flower.normalizedName().equals(document.get("normalizedName"))) plan.error("FLOWER_ID_CONFLICT", "flowers");
+                if (!Boolean.TRUE.equals(document.get("active")) && plan.seeds.values().stream().anyMatch(ids -> ids.contains(flower.flowerId())))
+                    plan.error("INACTIVE_FLOWER_REQUIRES_REVIEW", "flowers");
+            }
+        }
+        return new Result(new Delta(newMembers, updatedMembers, plan.members.size() - newMembers - updatedMembers, 0),
+          new Delta(newFlowers, 0, plan.flowers.size() - newFlowers, 0), new Delta(newSeeds, 0, oldSeeds, 0));
+    }
+    public Result apply(MigrationPlan plan) throws Exception {
+        if (plan.errors() != 0) throw new IllegalArgumentException("INVALID_PLAN");
+        inspect(plan);
+        if (plan.errors() != 0) throw new IllegalArgumentException("EMULATOR_PREFLIGHT_FAILED");
+        int memberCreated = 0, flowerCreated = 0, seedCreated = 0, seedUnchanged = 0, memberUpdated = 0;
+        var createdIds = new HashSet<String>();
+        for (var member : plan.members.values()) {
+            var reference = db.collection("members").document(member.memberId());
+            boolean created = await(db.runTransaction(tx -> {
+                var existing = tx.get(reference).get();
+                if (existing.exists()) {
+                    version(existing);
+                    if (!member.gameName().equals(existing.get("gameName")) && !member.mapped()) throw new IllegalStateException("MEMBER_ID_IDENTITY_CONFLICT");
+                    return false;
+                }
+                var data = new HashMap<String, Object>(); data.put("gameName", member.gameName()); data.put("nickname", member.nickname());
+                data.put("active", member.active()); data.put("seedVersion", 0L); data.put("createdAt", FieldValue.serverTimestamp()); data.put("updatedAt", FieldValue.serverTimestamp());
+                tx.create(reference, data); return true;
+            }));
+            if (created) { memberCreated++; createdIds.add(member.memberId()); }
+        }
+        for (var flower : plan.flowers.values()) {
+            var reference = db.collection("flowers").document(flower.flowerId());
+            boolean created = await(db.runTransaction(tx -> {
+                var existing = tx.get(reference).get();
+                if (existing.exists()) {
+                    if (!flower.normalizedName().equals(existing.get("normalizedName"))) throw new IllegalStateException("FLOWER_ID_CONFLICT");
+                    return false;
+                }
+                var data = new HashMap<String, Object>(); data.put("name", flower.name()); data.put("normalizedName", flower.normalizedName()); data.put("active", true);
+                data.put("createdByUid", null); data.put("migrationSource", "legacy-export-v1");
+                data.put("createdAt", FieldValue.serverTimestamp()); data.put("updatedAt", FieldValue.serverTimestamp());
+                tx.create(reference, data); return true;
+            }));
+            if (created) flowerCreated++;
+        }
+        for (var member : plan.members.values()) {
+            var reference = db.collection("members").document(member.memberId());
+            int added = await(db.runTransaction(tx -> {
+                var existing = tx.get(reference).get(); long version = version(existing);
+                var current = tx.get(reference.collection("seeds")).get().getDocuments();
+                var ids = new HashSet<String>(); current.forEach(seed -> ids.add(seed.getId()));
+                var missing = new ArrayList<String>();
+                for (String id : plan.seeds.get(member.gameName())) if (ids.add(id)) missing.add(id);
+                if (ids.size() > 400) throw new IllegalStateException("TOO_MANY_SEEDS");
+                for (String id : missing) {
+                    var flower = tx.get(db.collection("flowers").document(id)).get();
+                    if (!Boolean.TRUE.equals(flower.get("active"))) throw new IllegalStateException("INACTIVE_FLOWER_REQUIRES_REVIEW");
+                }
+                for (String id : missing) tx.create(reference.collection("seeds").document(id), Map.of("flowerId", id, "createdAt", FieldValue.serverTimestamp()));
+                if (!missing.isEmpty()) tx.update(reference, Map.of("seedVersion", version + 1, "updatedAt", FieldValue.serverTimestamp()));
+                return missing.size();
+            }));
+            seedCreated += added; seedUnchanged += plan.seeds.get(member.gameName()).size() - added;
+            if (added > 0 && !createdIds.contains(member.memberId())) memberUpdated++;
+        }
+        return new Result(new Delta(memberCreated, memberUpdated, plan.members.size() - memberCreated - memberUpdated, 0),
+          new Delta(flowerCreated, 0, plan.flowers.size() - flowerCreated, 0), new Delta(seedCreated, 0, seedUnchanged, 0));
+    }
+}
