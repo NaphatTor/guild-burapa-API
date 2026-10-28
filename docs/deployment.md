@@ -69,3 +69,21 @@ Pending: live MEMBER checks when a real MEMBER account exists, sustained 512 MB 
 ## Recovery and MEMBER acceptance follow-up (2026-10-28)
 
 See [backup, restore and rollback](backup-restore-rollback.md) for the exact two-repository recovery procedure and synthetic Emulator rehearsal. A read-only production profile inspection found one ADMIN and no MEMBER profile; live MEMBER acceptance is blocked pending the owner-selected username/member mapping and owner-entered password. No production account or seed was changed during that inspection. UI login-route cold-start recovery has since passed on the published retry-navigation build; access-denied-route live recovery remains a separate scenario.
+
+
+## Live MEMBER acceptance completed (2026-10-28)
+
+The owner explicitly approved an isolated synthetic member and temporary `member.test` MEMBER account, a securely generated random password, and exact-ID deletion after testing. Neither was bound to a real member. Existing ADMIN endpoints created the resources; an external, owner/SYSTEM-only SDK harness kept the immutable current baseline, created IDs and private reports outside Git. Passwords were used only in memory and a temporary protected local file; no credential or token is in this report. No IAM role was added and no delete endpoint was introduced.
+
+Passed against the deployed HTTPS application/API:
+
+- Password login, browser session reload, logout, signed-out guard and second login.
+- MEMBER selector locked to its own synthetic member; self seed save via direct API and real UI, GET/readback and browser reload.
+- Both save exercises restored the synthetic member's original empty seed set and reloaded it before cleanup; normal seedVersion advanced rather than being rewound.
+- A valid PUT targeting another active member returned 403 ACCESS_DENIED; its set/version stayed unchanged. All five Admin mutation routes returned 403 for MEMBER before validation (empty bodies avoided side effects if a gate regressed).
+- /admin redirected the authenticated MEMBER to access-denied and no Admin menu/content was available. Overview/search loaded the active-owner view; debounce reduced search to one existing flower and expansion displayed its two active owners.
+- After 978 seconds without operator Backend requests, Render logs showed graceful shutdown and a new process. Reloading MEMBER kept Firebase identity and displayed connecting, then a safe network/backend error at the sampled 101-second observation. One explicit retry from access-denied returned automatically to inventory without password reentry or another link click, confirmed at the sampled 141-second observation. These observations are not precise latency benchmarks or a provider SLA; this remains a slow Free cold start.
+
+Cleanup passed using the approved exact-ID SDK procedure: disabled/revoked/deleted only the newly created Auth UID, atomically deleted its matching profile/reservation/synthetic member after update-time checks, and verified no seed/orphan documents remained. Auth UID set returned to baseline. All 160 pre-existing Firestore documents retained identical fields **and update times**. The current baseline had 13 members, 65 flowers and 80 seed links; do not replace it with the older imported starter's 79 links. All temporary test data and the local password file are gone. Private backups/IDs/reports remain outside Git.
+
+Rechecked Firebase Spark and Render Free ($0, 0.1 CPU / 512 MB). No code/runtime change, production restore, release rollback, billing change or new deployment was necessary. Post-acceptance validation reran successfully: UI 71/71 with production build, and Java 25 clean verify 69 passed / one live smoke skipped with synthetic Emulator restore/import opt-ins. Live checks above supplement that evidence; they are not a new Maven live-credential smoke run. Sustained RAM/load, two-device conflict, post-deploy persistence, full-production restore and actual release rollback remain pending. Earlier pending MEMBER/access-denied notes are historical and are superseded by this section.

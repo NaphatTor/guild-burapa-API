@@ -57,3 +57,23 @@ For a future recovery of real data: validate/hash the private snapshot offline, 
 ## Rehearsal evidence (2026-10-28)
 
 Java 25.0.5 / Maven 3.9.12 `clean verify` passed with both Emulator opt-ins: 70 tests discovered, 69 passed, one live-credential smoke skipped, zero failures/errors. The latest restore source was compiled before this successful run. Synthetic restore/readback/rerun, preservation of an unrelated document and stale-precondition rejection passed against the local Firestore Emulator. No production backup or data was restored; no deployment/rollback was performed.
+
+
+## Removing an explicitly approved temporary acceptance identity
+
+This is an operator cleanup procedure, never a public delete endpoint or a general account-delete feature. Obtain explicit approval covering the synthetic Auth user, user profile, username reservation, member and its seeds before creation. Keep a private manifest outside Git with the exact server-issued UID/memberId, canonical username, unique creation marker and pre-existing document/Auth ID sets. Record IDs immediately after each successful creation; a timeout requires inspection before any retry.
+
+Use the existing ADMIN create APIs, a cryptographically random password within the current 6–20-character contract, and a private local SDK harness. Keep the password only in memory and a temporary owner/SYSTEM-only file if browser login needs it; never place it in arguments, console output, screenshots, source or reports. Do not add IAM roles merely to sign a test token: an authorized Firebase Admin SDK may consume the already-provisioned external certificate file directly without printing it. Use the MEMBER's password-authenticated token for authorization checks.
+
+Before cleanup, log out the test browser and verify the original synthetic seed set by API and browser reload. Read every manifest target again and require the exact UID/username/member relationship, synthetic creation marker, expected role and creation after the recorded start. Reject any target present in the baseline and any unexpected subcollection. Confirm the seed subcollection is empty after compensating saves; do not assume a parent delete removes children. [Firestore document deletion does not cascade](https://firebase.google.com/docs/firestore/manage-data/delete-data).
+
+Disable only that Auth UID and revoke its refresh tokens, then delete only the manifest's three Firestore documents in a transaction guarded by their reviewed update times. Delete that exact Auth UID with the trusted SDK. If concurrent changes or unknown children appear, stop and review instead of sweeping a collection. If a step fails, retain the manifest and record the partial stage privately; inspect remaining exact targets before resuming. Auth and Firestore are separate systems, so cleanup is not a cross-system atomic operation. No production role or real member may be reused or deleted by this procedure. [Firebase Admin SDK deletion is UID-specific](https://firebase.google.com/docs/auth/admin/manage-users).
+
+Finally, verify Auth user-not-found, absence of the profile/reservation/member and no orphan seed documents. Compare all pre-existing Firestore fields **and update times** against the immutable pre-test snapshot, and verify the original Auth UID set. Remove the local temporary password file and keep only private audit/backup evidence as needed. Never report cleanup complete without these readbacks. A successful temporary-account cleanup does not prove full-database disaster recovery or release rollback.
+
+Render Free currently limits rollback artifacts to the two most recent previous deploys; inspect availability rather than assuming an old release remains recoverable. See [Render Free](https://render.com/docs/free). No paid service is required or authorized for this procedure.
+
+
+Temporary production identity rehearsal completed 2026-10-28 after explicit owner approval. Direct API and browser self-save exercises restored the original synthetic seed set before cleanup. Exact-ID cleanup and absence checks passed, the original Auth UID set was restored, and all 160 pre-existing Firestore documents retained identical fields/update times. The protected temporary password file was removed. IDs, backup contents and private reports are intentionally excluded from Git. This is scoped cleanup plus compensating saves, not a full-production restore or release rollback rehearsal; those remain pending.
+
+Post-MEMBER acceptance validation reran `mvn clean verify` with Java 25.0.5 and both Emulator opt-ins: 69 passed, one live smoke skipped, BUILD SUCCESS. The locally started suite was stopped afterward; no production restore was executed.
