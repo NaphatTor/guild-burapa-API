@@ -19,7 +19,7 @@ $env:RUN_FIREBASE_LIVE_SMOKE = 'false'
 mvn clean verify
 ```
 
-The suite contains 62 tests: ordinarily 60 pass and two optional tests are skipped. With RUN_MIGRATION_EMULATOR_TEST=true against the existing Firestore Emulator at 8083, 61 pass and the live credential smoke is skipped. Do not enable that test without separate authorization for live access. If the global Maven mirror is unreachable, use temporary command-specific `-gs` and `-s` settings pointing to Maven Central, and remove the temporary file afterward. Never modify global settings or put settings/credentials in this repository.
+For the current repeatable transaction/import/restore Emulator suite and actual counts, see [emulator-transactions.md](docs/emulator-transactions.md). Live credential smoke is intentionally opt-in and must not be enabled without separate authorization for live access. If the global Maven mirror is unreachable, use temporary command-specific `-gs` and `-s` settings pointing to Maven Central, and remove the temporary file afterward. Never modify global settings or put settings/credentials in this repository.
 
 ## Local Emulator Suite (owned only by this repository)
 
@@ -65,7 +65,7 @@ Firestore rules deny all direct client access; Angular uses `/api/v1`. The backe
 
 ## Acceptance and exclusions
 
-The original local integration passed API/HttpClient checks, ownership/ADMIN access, concurrency conflicts, direct Firestore denial and an isolated Firestore outage. These historical checks do not establish production readiness or a repeatable checked-in emulator integration suite. Starter-only migration dry-run/apply/rerun is verified with the checked-in importer Emulator test; the owner confirmed starter-only source and no browser export is needed. Two-device/redeploy persistence, backup/restore and rollback remain pending in the UI plan. The UI production URL is still a deployment blocker. Nothing in this README authorizes deployment.
+The original local integration passed API/HttpClient checks, ownership/ADMIN access, concurrency conflicts, direct Firestore denial and an isolated Firestore outage. Those historical checks are supplemented by the checked-in [real DAO/SDK transaction suite](docs/emulator-transactions.md), including concurrent seed/flower writes, interrupted provisioning and late-commit readback. Starter-only migration dry-run/apply/rerun is verified with the checked-in importer Emulator test; the owner confirmed starter-only source and no browser export is needed. Two-device/redeploy persistence, backup/restore and rollback remain pending in the UI plan. The UI production API URL is https://guild-burapa-api.onrender.com/api/v1; current production settings are documented in docs/deployment.md. Nothing in this README authorizes deployment.
 
 Do not commit service-account files, private keys, real tokens/passwords, emulator exports, `target/`, dependencies, logs or caches. Emulator state and old development fixtures were deliberately not copied during the repository split.
 
@@ -88,3 +88,8 @@ Backend is live at https://guild-burapa-api.onrender.com on Render Free / Java 2
 ## Backup, restore and rollback
 
 Use [the recovery guide](docs/backup-restore-rollback.md) before live write acceptance. It distinguishes scoped compensating seed saves, tagged operator snapshots, synthetic Emulator restoration and independent Hosting/Render code rollback. Full production restore and release rollback rehearsal remain pending; no production restore command is exposed.
+
+
+## Transaction release preparation (2026-10-28; not deployed)
+
+See [repeatable Emulator commands and actual evidence](docs/emulator-transactions.md). Java 25 clean verify ran with all local Emulator opt-ins: 103 passed / one live smoke skipped. No transaction runtime bug was found, so this chunk adds regression tests/runner/docs without changing DAO behavior or API contracts. The UI's lost-response handling compares authenticated readback data/version without retrying writes; unchanged data remains unconfirmed because the original request may commit later. Live production smoke, RAM/load and release rollback are not claimed for this un-deployed revision.

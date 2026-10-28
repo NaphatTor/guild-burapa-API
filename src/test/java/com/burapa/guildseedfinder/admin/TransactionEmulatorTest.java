@@ -1,0 +1,155 @@
+package com.burapa.guildseedfinder.admin;
+
+import com.burapa.guildseedfinder.auth.UserProfile;
+import com.burapa.guildseedfinder.auth.UserRole;
+import com.burapa.guildseedfinder.common.error.*;
+import com.burapa.guildseedfinder.flower.*;
+import com.burapa.guildseedfinder.member.*;
+import com.google.auth.oauth2.AccessToken;
+import com.google.auth.oauth2.GoogleCredentials;
+import com.google.cloud.firestore.*;
+import com.google.firebase.FirebaseApp;
+import com.google.firebase.FirebaseOptions;
+import com.google.firebase.auth.FirebaseAuth;
+import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+
+import java.security.SecureRandom;
+import java.util.*;
+import java.util.concurrent.*;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+
+/** Real Admin SDK/DAO transactions; only the fixed local Emulator Suite is allowed. No production credentials. */
+@EnabledIfEnvironmentVariable(named = "RUN_TRANSACTION_EMULATOR_TEST", matches = "true")
+class TransactionEmulatorTest {
+    static Firestore db;
+    static FirebaseApp app;
+    static FirebaseAuth auth;
+    static final UserProfile ADMIN = new UserProfile("transaction-fixture-admin", "fixture.admin", UserRole.ADMIN, null, true);
+    static final String PROJECT = "burapa-ed6dd";
+
+    static void requireTarget(String firestore, String authentication, String credential) {
+        if (!"127.0.0.1:8083".equals(firestore) || !"127.0.0.1:9098".equals(authentication)
+                || (credential != null && !credential.isBlank()))
+            throw new IllegalStateException("Transaction tests require exact loopback emulators and no external credential");
+    }
+    @BeforeAll static void connect() {
+        requireTarget(System.getenv("FIRESTORE_EMULATOR_HOST"), System.getenv("FIREBASE_AUTH_EMULATOR_HOST"),
+                System.getenv("GOOGLE_APPLICATION_CREDENTIALS"));
+        // Explicit emulator transport prevents ADC discovery or production fallback.
+        db = FirestoreOptions.newBuilder().setProjectId(PROJECT).setEmulatorHost("127.0.0.1:8083").build().getService();
+        app = FirebaseApp.initializeApp(FirebaseOptions.builder().setProjectId(PROJECT)
+                .setCredentials(GoogleCredentials.create(new AccessToken("emulator-only", null))).build(), "transaction-tests");
+        auth = FirebaseAuth.getInstance(app);
+    }
+    @AfterAll static void close() throws Exception {
+        if (db != null) db.close();
+        if (app != null) app.delete();
+    }
+    static String unique() { return "transaction-" + UUID.randomUUID(); }
+    static String member() throws Exception {
+        String id = unique();
+        db.collection("members").document(id).create(Map.of("gameName", "Synthetic transaction fixture",
+                "active", true, "seedVersion", 0L)).get(10, TimeUnit.SECONDS);
+        return id;
+    }
+    static MockMvc http() {
+        return MockMvcBuilders.standaloneSetup(
+                new MemberController(new MemberService(new MemberDao(db)), new SeedService(new SeedDao(db))),
+                new FlowerController(new FlowerService(new FlowerDao(db))))
+                .setControllerAdvice(new ApiExceptionHandler(new ApiErrorWriter())).build();
+    }
+    static MvcResult writeSeeds(MockMvc mvc, String member, String flower) throws Exception {
+        return mvc.perform(put("/api/v1/members/" + member + "/seeds")
+                .principal(UsernamePasswordAuthenticationToken.authenticated(ADMIN, null, List.of()))
+                .contentType("application/json").content("{\"expectedVersion\":0,\"flowerIds\":[\"" + flower + "\"]}" )).andReturn();
+    }
+    static <T> List<T> concurrently(Callable<T> first, Callable<T> second) throws Exception {
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var ready = new CountDownLatch(2); var start = new CountDownLatch(1);
+            var futures = new ArrayList<Future<T>>();
+            for (var call : List.of(first, second)) futures.add(pool.submit(() -> {
+                ready.countDown(); assertTrue(start.await(5, TimeUnit.SECONDS)); return call.call();
+            }));
+            assertTrue(ready.await(5, TimeUnit.SECONDS)); start.countDown();
+            var result = new ArrayList<T>();
+            for (var future : futures) result.add(future.get(45, TimeUnit.SECONDS));
+            return result;
+        }
+    }
+    @Test void simultaneousSeedsHaveOneWinnerAndJson409WithoutOverwrite() throws Exception {
+        for (int round = 0; round < 3; round++) {
+            String member = member(); var mvc = http(); var flowers = new FlowerService(new FlowerDao(db));
+            String a = flowers.create(unique(), ADMIN.uid()).flowerId(), b = flowers.create(unique(), ADMIN.uid()).flowerId();
+            var results = concurrently(() -> writeSeeds(mvc, member, a), () -> writeSeeds(mvc, member, b));
+            assertEquals(List.of(200, 409), results.stream().map(r -> r.getResponse().getStatus()).sorted().toList());
+            var rejected = results.stream().filter(r -> r.getResponse().getStatus() == 409).findFirst().orElseThrow();
+            assertTrue(rejected.getResponse().getContentAsString().contains("\"code\":\"CONFLICT\""));
+            String winner = results.getFirst().getResponse().getStatus() == 200 ? a : b;
+            var stored = new SeedDao(db).load(member);
+            assertEquals(1, stored.seedVersion()); assertEquals(List.of(winner), stored.flowerIds());
+        }
+    }
+    @Test void simultaneousNormalizedFlowerCreatesOneDocumentAnd201Plus409() throws Exception {
+        var mvc = http(); String name = unique(), normalized = FlowerName.normalize(name);
+        Callable<MvcResult> first = () -> mvc.perform(post("/api/v1/flowers").principal(() -> ADMIN.uid())
+                .contentType("application/json").content("{\"name\":\"  " + name.toUpperCase(Locale.ROOT) + "  \"}")).andReturn();
+        Callable<MvcResult> second = () -> mvc.perform(post("/api/v1/flowers").principal(() -> ADMIN.uid())
+                .contentType("application/json").content("{\"name\":\"" + name + "\"}")).andReturn();
+        var results = concurrently(first, second);
+        assertEquals(List.of(201, 409), results.stream().map(r -> r.getResponse().getStatus()).sorted().toList());
+        assertTrue(results.stream().filter(r -> r.getResponse().getStatus() == 409).findFirst().orElseThrow()
+                .getResponse().getContentAsString().contains("\"code\":\"CONFLICT\""));
+        var documents = db.collection("flowers").whereEqualTo("normalizedName", normalized).get().get(10, TimeUnit.SECONDS).getDocuments();
+        assertEquals(1, documents.size()); assertEquals(FlowerName.id(normalized), documents.getFirst().getId());
+    }
+    @Test void unchangedReadDoesNotExcludeLateCommitAndOldVersionCannotOverwriteIt() throws Exception {
+        String member = member(); var dao = new SeedDao(db); var flowers = new FlowerService(new FlowerDao(db));
+        String a = flowers.create(unique(), ADMIN.uid()).flowerId(), b = flowers.create(unique(), ADMIN.uid()).flowerId();
+        try (var pool = Executors.newSingleThreadExecutor()) {
+            var release = new CountDownLatch(1);
+            // Simulate a disconnected client while its original server work is still queued.
+            // The write itself is the real DAO/Firestore transaction, never a mocked future/transaction.
+            var late = pool.submit(() -> { assertTrue(release.await(10, TimeUnit.SECONDS)); return dao.save(member, 0, List.of(a)); });
+            var beforeCommit = dao.load(member);
+            assertEquals(0, beforeCommit.seedVersion()); assertEquals(List.of(), beforeCommit.flowerIds());
+            release.countDown();
+            assertEquals(1, late.get(30, TimeUnit.SECONDS).seedVersion());
+            var readback = dao.load(member); assertEquals(1, readback.seedVersion()); assertEquals(List.of(a), readback.flowerIds());
+            assertThrows(ConflictException.class, () -> dao.save(member, 0, List.of(b)));
+            assertEquals(List.of(a), dao.load(member).flowerIds());
+            dao.save(member, 1, List.of(b));
+            assertEquals(2, dao.load(member).seedVersion()); assertEquals(List.of(b), dao.load(member).flowerIds());
+        }
+    }
+    enum Pause { RESERVED, AUTH_CREATED, PROFILE_PREPARED, AUTH_ENABLED }
+    @ParameterizedTest @EnumSource(Pause.class)
+    void resumesProvisioningWithSameUidAndNoDuplicate(Pause pause) throws Exception {
+        String username = "tx." + UUID.randomUUID().toString().replace("-", ""); String member = member();
+        byte[] random = new byte[12]; new SecureRandom().nextBytes(random);
+        String password = Base64.getUrlEncoder().withoutPadding().encodeToString(random);
+        var body = Map.<String, Object>of("username", username, "temporaryPassword", password, "role", "MEMBER", "memberId", member);
+        var dao = new AdminAccountDao(db); var client = new FirebaseAccountClient(auth);
+        var pending = dao.reserve(AdminRequests.accountCreate(body));
+        if (pause.ordinal() >= Pause.AUTH_CREATED.ordinal()) client.ensureUser(pending, password);
+        if (pause.ordinal() >= Pause.PROFILE_PREPARED.ordinal()) dao.prepare(pending);
+        if (pause.ordinal() >= Pause.AUTH_ENABLED.ordinal()) client.enable(pending.uid());
+        var service = new AdminAccountService(dao, client);
+        var profile = service.create(ADMIN, body);
+        assertEquals(pending.uid(), profile.uid()); assertTrue(profile.active());
+        assertEquals(pending.uid(), auth.getUserByEmail(pending.internalEmail()).getUid());
+        assertFalse(auth.getUser(pending.uid()).isDisabled());
+        assertEquals(1, db.collection("users").whereEqualTo("username", username).get().get(10, TimeUnit.SECONDS).size());
+        assertEquals("ACTIVE", db.collection("usernames").document(username).get().get(10, TimeUnit.SECONDS).getString("state"));
+        assertFalse(db.collection("users").document(pending.uid()).get().get(10, TimeUnit.SECONDS).getBoolean("provisioning"));
+        assertThrows(ConflictException.class, () -> service.create(ADMIN, body));
+        assertEquals(pending.uid(), auth.getUserByEmail(pending.internalEmail()).getUid());
+    }
+}
