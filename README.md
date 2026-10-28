@@ -73,7 +73,7 @@ Do not commit service-account files, private keys, real tokens/passwords, emulat
 
 See [migration/README.md](migration/README.md) and its linked UI guide. scripts/migrate.ps1 defaults to offline validation, supports read-only Emulator preflight and requires explicit -Apply for writes. Only loopback Firestore 8083/project burapa-ed6dd is accepted. Keep private exports, mappings and reports under ignored migration-private/. No Auth accounts or ADMIN roles are created by the importer, and no credentials are needed.
 
-## Free hosting evaluation
+## Historical free hosting evaluation (before deployment)
 
 The owner requires no spending, no card and Firebase Hosting Spark; Cloud Run and a Blaze upgrade are excluded. See [the Render Free assessment](docs/free-hosting-assessment.md) for actual Java 24 memory/startup measurements, official provider limits and the pending Docker/container checks. No host is selected or deployed, and no application/production configuration was changed by this assessment.
 
@@ -93,3 +93,6 @@ Use [the recovery guide](docs/backup-restore-rollback.md) before live write acce
 ## Transaction release preparation (2026-10-28; not deployed)
 
 See [repeatable Emulator commands and actual evidence](docs/emulator-transactions.md). Java 25 clean verify ran with all local Emulator opt-ins: 103 passed / one live smoke skipped. No transaction runtime bug was found, so this chunk adds regression tests/runner/docs without changing DAO behavior or API contracts. The UI's lost-response handling compares authenticated readback data/version without retrying writes; unchanged data remains unconfirmed because the original request may commit later. Live production smoke, RAM/load and release rollback are not claimed for this un-deployed revision.
+
+
+For the next release, use [the current release checkpoint](docs/release-checkpoint.md) and the linked UI deploy/rollback checklist. Earlier preparation paragraphs are historical; the latest checkpoint does not deploy or assert current-production smoke/container acceptance.

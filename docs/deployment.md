@@ -1,5 +1,7 @@
 # Experimental deployment: Firebase Spark and Render Free
 
+Latest un-deployed transaction/recovery release: [release-checkpoint.md](release-checkpoint.md). Local evidence and future deploy authorization are separate from the historical live evidence below.
+
 Operator authorization: 2026-10-28, in the deployment chat. This does not authorize paid plans, card verification, Blaze, Cloud Billing, Cloud Run, unrelated infrastructure, destructive data changes or automatic future deployments.
 
 ## Backend deployed

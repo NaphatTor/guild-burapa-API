@@ -24,7 +24,7 @@ Check the built image's `java -version` and patch level, retain the resolved dig
 - `application-live.yml` listens on `0.0.0.0`, uses `PORT`, then `SERVER_PORT`, then 10000. The entrypoint validates PORT in 1–65535 and forwards it as SERVER_PORT. The local profile and its ports remain unchanged.
 - `CORS_ALLOWED_ORIGINS` is required in `live`; use exact verified HTTPS Hosting origins, never `*`. Firebase project remains `burapa-ed6dd`.
 - Future Render runtime credentials require a separately reviewed runtime-only secret file at `/etc/secrets/<filename>` and its external GOOGLE_APPLICATION_CREDENTIALS path. Do not upload or create one for this evaluation. Keep secret files out of image builds; Render can put them in the build context. See [Render secret-file guidance](https://render.com/docs/docker-secrets).
-- Health paths remain `/api/v1/health` and `/api/v1/health/ready`. Probe frequency must be bounded because readiness reads Firestore. Current UI production API URL remains a deployment blocker.
+- Health paths remain `/api/v1/health` and `/api/v1/health/ready`. Probe frequency must be bounded because readiness reads Firestore. The later authorized deployment set the UI production API URL to https://guild-burapa-api.onrender.com/api/v1; see deployment.md. This historical preparation note is not a current placeholder blocker.
 
 ## Evidence and limitations
 
