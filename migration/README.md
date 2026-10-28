@@ -9,3 +9,7 @@ Keep every source export, mapping and report under ignored `migration-private/`.
 The opt-in `MigrationEmulatorTest` requires the existing Firestore Emulator at 8083 and `RUN_MIGRATION_EMULATOR_TEST=true`. It uses synthetic fixtures only. Keep `RUN_FIREBASE_LIVE_SMOKE=false` and `GOOGLE_APPLICATION_CREDENTIALS` unset/empty. No new Emulator Suite needs to be started if one is already running.
 
 The owner has confirmed the current source is repository starter only, with no real browser-entered data. Revalidation found 13 members, 65 flowers and 79 seed links, with no invalid/duplicate records or warnings. The existing Emulator already contained this set; two more imports created/updated zero records. No browser export is needed for this source. Follow the linked UI guide's confirmed-source section; do not automatically combine future browser data with starter records.
+
+## Separately authorized production command (2026-10-28)
+
+The statements above describe the original Emulator command, which remains unchanged. An explicitly authorized production starter migration now uses scripts/migrate-production.ps1 with required project/database/source hash/private report and a backup before apply. See [production safeguards and evidence](../docs/deployment.md). Reports/backups must be outside every Git checkout; never copy them into source or weaken the original Emulator guard. Actual apply/rerun succeeded with 13 members / 65 flowers / 79 seed links and zero changes on rerun.

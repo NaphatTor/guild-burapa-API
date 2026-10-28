@@ -1,0 +1,62 @@
+# Experimental deployment: Firebase Spark and Render Free
+
+Operator authorization: 2026-10-28, in the deployment chat. This does not authorize paid plans, card verification, Blaze, Cloud Billing, Cloud Run, unrelated infrastructure, destructive data changes or automatic future deployments.
+
+## Backend deployed
+
+- API: https://guild-burapa-api.onrender.com
+- Render service: `srv-dbgju0m7bikc73ad25cg`, Singapore, Free ($0/month, 0.1 CPU / 512 MB).
+- First deploy: `dep-dbgju1e7bikc73ad2850`, source `64b10e4add3a4121d8e3f7a1b27fa96031cd4cbc`, succeeded 2026-10-28. The production migration CLI is an operator tool added afterward; it does not change the running HTTP endpoints.
+- Runtime observed in Render logs: Java **25.0.4.1**, Spring Boot 4.1.2, `live` profile, port 10000. Local tests use Temurin 25.0.5; these are different patch levels within Java 25 LTS.
+- Builder resolved `maven:3.10.0-eclipse-temurin-25-noble@sha256:5f169ad0fa2e24640011e9670a2c6e0d62f74f1308675bdaa1a76b6475581959`; runtime resolved `eclipse-temurin:25-jre-noble@sha256:ce8543ddd3070ccbeaac2106a74c9387ddeb8d47a1c43348345715c1ef245c7f`.
+- Docker build runs `clean verify` without live/Emulator opt-in tests. No local Docker Engine repair was attempted.
+- Initial application start: 78.2 seconds, JVM process running for 90.697 seconds; entire initial deploy about three minutes. This is an initial provider/container start, not an idle-wake distribution or a memory/load benchmark.
+
+Runtime settings (non-secret values only):
+
+```text
+SPRING_PROFILES_ACTIVE=live
+FIREBASE_PROJECT_ID=burapa-ed6dd
+GOOGLE_APPLICATION_CREDENTIALS=/etc/secrets/firebase-service-account.json
+CORS_ALLOWED_ORIGINS=https://burapa-ed6dd.web.app,https://burapa-ed6dd.firebaseapp.com
+```
+
+Docker binds `0.0.0.0` and honors Render `PORT`. Keep emulator variables absent. Store credential contents only in the Render runtime secret file. Its name/path are public configuration, its contents are not. `.dockerignore` is an allowlist; explicit COPY statements exclude the secret even though Render can place secret files in the build context. Do not inspect full browser accessibility snapshots of credential forms: even saved secret-file controls can expose contents. Use only targeted metadata controls and runtime readiness to verify credentials.
+
+Auto-deploy is Off: a Git push is not deployment approval. A future authorized deploy may use Manual Deploy after build/tests and secret review. No paid resources, disks, jobs or add-ons were selected. Stop if the provider asks for a card or payment. Free instances sleep after inactivity; no keep-alive workaround is configured. See [Render Free](https://render.com/docs/free) and [Spark](https://firebase.google.com/docs/projects/billing/firebase-pricing-plans).
+
+## Firebase and verified probes
+
+Project `burapa-ed6dd` remains Spark ($0/month). Created Standard Firestore `(default)` in `asia-southeast1`, production-mode rules deny all direct client read/write; scheduled paid backups remain disabled. Enabled only Email/Password authentication, without upgrading to Identity Platform. No application data was written before the reviewed import.
+
+Observed externally: health 200, missing Bearer 401, Hosting-origin CORS preflight 200 with its exact origin, unrelated origin 403 with no allow-origin. Initial readiness returned 503 under its five-second connection budget; the subsequent warm read returned 200 in about 324 ms. Do not mistake process health for database readiness. Confirm both before acceptance.
+
+## Explicit production starter migration
+
+The old `scripts/migrate.ps1` and `MigrationStore.connect` remain Emulator-only, fixed to loopback port 8083. Do not weaken them. The new `scripts/migrate-production.ps1` uses a separate CLI, requires explicit project/database/source SHA-256/private report, and defaults to a read-only live dry-run. It accepts only the confirmed starter counts (13 members, 65 flowers, 79 seed links), without warnings, duplicates or inferred remapping. It uses the same deterministic member/flower mapping as Emulator import.
+
+Use Java 25 and an external ADC file. Keep exports, mappings, reports and backups **outside every Git checkout**, inside a `migration-private` directory. The CLI rejects existing output files, outputs inside a Git checkout, source hash changes, wrong targets, any emulator variables and target identity conflicts. It never creates Auth users, deletes documents or overwrites member/flower metadata.
+
+Example operator commands; use unique output names and review dry-run before apply:
+
+```powershell
+$env:GOOGLE_APPLICATION_CREDENTIALS = 'D:\private\firebase-service-account.json'
+Remove-Item Env:FIRESTORE_EMULATOR_HOST -ErrorAction SilentlyContinue
+Remove-Item Env:FIREBASE_AUTH_EMULATOR_HOST -ErrorAction SilentlyContinue
+$source = 'D:\private\migration-private\starter-source.json'
+$hash = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash
+./scripts/migrate-production.ps1 -Project burapa-ed6dd -Database '(default)' -InputFile $source -SourceSha256 $hash -Report 'D:\private\migration-private\dry-run-unique.json'
+./scripts/migrate-production.ps1 -Project burapa-ed6dd -Database '(default)' -InputFile $source -SourceSha256 $hash -Apply -Report 'D:\private\migration-private\apply-unique.json' -Backup 'D:\private\migration-private\before-apply-unique.json'
+```
+
+Before writing, inspect existing Firebase Auth accounts separately with authorized SDK tools (never export passwords/hashes). The apply command snapshots all Firestore documents/subcollections, including existing profiles, before its first write. Snapshots preserve timestamp nanoseconds and tagged Firestore values. The snapshot is a bounded operator backup, not a managed/PITR backup or tested restoration system. Pause writers during migration. A failure can leave additive partial progress: inspect before deciding to rerun, never blindly loop or delete collections.
+
+2026-10-28 evidence: source copied outside Git and SHA-256 verified; production dry-run proposed 13/65/79 with zero user profiles and no conflicts; Auth inspection initially found zero accounts. Apply created 13 members, 65 flowers and 79 links. Repeat apply created/updated zero, unchanged 13/65/79. Private snapshots/reports remain under the operator's LocalAppData GuildBurapa migration-private folder, outside the repos. No browser localStorage was read or changed.
+
+## First ADMIN and pending acceptance
+
+The owner chose username `admin` and entered the password directly into Firebase Console; no password was read by tooling. After verifying the exact enabled Auth account, an operator authenticated with ADC created `users/{verifiedUid}` and `usernames/admin` in one atomic commit with `exists=false` preconditions. Both were absent before creation, and both were read back to verify matching UID, ADMIN role, active profile and ACTIVE reservation. The profile has null memberId and provisioning=false. No public bootstrap endpoint exists and no existing profile was overwritten.
+
+Future first-ADMIN recovery must inspect existing Auth/profile/reservation state first. Do not rerun bootstrap against conflicting identities or silently elevate an account. MEMBER accounts must be explicitly assigned reviewed member IDs; do not infer ownership from game names.
+
+Pending: actual browser login/session/logout, protected reads and seed save/reload, live MEMBER checks when a real MEMBER account exists, provider idle wake, sustained 512 MB RAM/load measurement, two-device conflict/persistence, redeploy persistence, restoration and rollback rehearsal. Record only checks actually performed; current pending items do not become complete because build/tests pass.

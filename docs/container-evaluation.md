@@ -1,6 +1,6 @@
 # Java 25 container preparation for Render Free evaluation
 
-Scope: prepare and test source locally. No cloud resource, card, Blaze upgrade, deployment, ADMIN bootstrap or production import is authorized. Frontend remains Firebase Hosting Spark; Spring Boot, Firebase Auth and Firestore architecture are unchanged.
+Historical preparation scope (2026-10-27): prepare and test source locally. No cloud resource, card, Blaze upgrade, deployment, ADMIN bootstrap or production import is authorized. Frontend remains Firebase Hosting Spark; Spring Boot, Firebase Auth and Firestore architecture are unchanged.
 
 ## Build and runtime
 
@@ -37,3 +37,7 @@ Check the built image's `java -version` and patch level, retain the resolved dig
 The Angular cold-start policy now allows only GET/HEAD to retry transient network/timeout/502/503/504 failures, at most twice after the initial attempt. Each attempt allows 30 seconds, with delays of 1 then 2 seconds (about 93 seconds for a stalled backend request). Writes retain a 10-second timeout and never retry automatically. Login/profile screens preserve signed-in identity and offer manual retry without treating network failures as invalid credentials. See the UI repository's updated Firebase guide and tests.
 
 Before selecting Render Free, still measure real constrained-container memory/startup and sustained load, then accept the provider wake-up behavior under a separately authorized free-service evaluation. No hosting decision or production readiness is implied by preparing this Dockerfile.
+
+## Later authorized deployment (2026-10-28)
+
+The owner subsequently authorized Render Free deployment with no card/billing. The actual image build and initial live start passed on Render; see [deployment.md](deployment.md) for Java patch/digests, startup duration, credential verification and remaining RAM/idle-wake/acceptance limits. Local Docker remains unavailable. Earlier no-deploy statements describe the preparation phase, not the later authorization.

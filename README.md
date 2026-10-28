@@ -80,3 +80,7 @@ The owner requires no spending, no card and Firebase Hosting Spark; Cloud Run an
 ## Java 25 container preparation
 
 See [container-evaluation.md](docs/container-evaluation.md) for Dockerfile/.dockerignore, non-root runtime, required live CORS, platform PORT and six entrypoint checks. Docker Engine is unavailable locally, so image build, container health and 512 MB / 0.1-CPU measurements remain pending. Native clean verify passed on Temurin 25.0.5; no runtime credential, cloud resource or deployment was created. The linked initial hosting assessment preserves historical Java 24 measurements.
+
+## Experimental deployment (2026-10-28)
+
+Backend is live at https://guild-burapa-api.onrender.com on Render Free / Java 25 LTS. Firebase remains Spark; no billing/card upgrade was performed. See [deployment evidence and operator migration](docs/deployment.md) for runtime configuration, starter import/rerun, first-ADMIN setup and pending browser/acceptance checks. Git pushes do not trigger deploys.
