@@ -84,3 +84,7 @@ See [container-evaluation.md](docs/container-evaluation.md) for Dockerfile/.dock
 ## Experimental deployment (2026-10-28)
 
 Backend is live at https://guild-burapa-api.onrender.com on Render Free / Java 25 LTS. Firebase remains Spark; no billing/card upgrade was performed. See [deployment evidence and operator migration](docs/deployment.md) for runtime configuration, starter import/rerun, first-ADMIN setup and pending browser/acceptance checks. Git pushes do not trigger deploys.
+
+## Backup, restore and rollback
+
+Use [the recovery guide](docs/backup-restore-rollback.md) before live write acceptance. It distinguishes scoped compensating seed saves, tagged operator snapshots, synthetic Emulator restoration and independent Hosting/Render code rollback. Full production restore and release rollback rehearsal remain pending; no production restore command is exposed.

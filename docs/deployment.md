@@ -64,3 +64,8 @@ Browser follow-up on 2026-10-28 verified Hosting publication, ADMIN login/sessio
 A long-idle browser session exhausted its finite cold-start retry budget with a backend/network message, retained Firebase identity, and reconnected on manual retry. Navigation limitation: after retry on access-denied, the existing return-to-inventory link must be clicked. Health/readiness then returned 200/200. Quantitative/repeated idle-wake measurements remain pending.
 
 Pending: live MEMBER checks when a real MEMBER account exists, sustained 512 MB RAM/load measurement, two-device conflict/persistence, redeploy persistence, restoration and rollback rehearsal. Record only checks actually performed; these pending items do not become complete because build/tests pass. The owner must revoke the previously exposed Firebase CLI OAuth grant if that step is not already complete; fresh login does not prove revocation. No credential, token, source export or private backup is committed.
+
+
+## Recovery and MEMBER acceptance follow-up (2026-10-28)
+
+See [backup, restore and rollback](backup-restore-rollback.md) for the exact two-repository recovery procedure and synthetic Emulator rehearsal. A read-only production profile inspection found one ADMIN and no MEMBER profile; live MEMBER acceptance is blocked pending the owner-selected username/member mapping and owner-entered password. No production account or seed was changed during that inspection. UI login-route cold-start recovery has since passed on the published retry-navigation build; access-denied-route live recovery remains a separate scenario.
