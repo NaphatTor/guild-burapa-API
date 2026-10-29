@@ -96,3 +96,7 @@ See [repeatable Emulator commands and actual evidence](docs/emulator-transaction
 
 
 For the next release, use [the current release checkpoint](docs/release-checkpoint.md) and the linked UI deploy/rollback checklist. Earlier preparation paragraphs are historical; the latest checkpoint does not deploy or assert current-production smoke/container acceptance.
+
+## Guild performance (2026-10-29; not deployed)
+
+Race scores per round, cumulative donations and the pass threshold, with an Emulator-only sheet importer. See [performance.md](docs/performance.md).

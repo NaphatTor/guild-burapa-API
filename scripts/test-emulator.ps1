@@ -11,12 +11,13 @@ if (!$env:JAVA_HOME -or !((Get-Content -LiteralPath "$env:JAVA_HOME/release") -m
   throw 'JAVA_HOME must point to Java 25 LTS.'
 }
 $env:RUN_TRANSACTION_EMULATOR_TEST = 'true'
+$env:RUN_PERFORMANCE_EMULATOR_TEST = 'true'
 $env:RUN_FIREBASE_LIVE_SMOKE = 'false'
 $env:RUN_MIGRATION_EMULATOR_TEST = if ($FullVerify) { 'true' } else { 'false' }
 $env:RUN_BACKUP_RESTORE_EMULATOR_TEST = if ($FullVerify) { 'true' } else { 'false' }
 $arguments = @('-ntp')
 if ($MavenSettings) { $arguments += @('-gs', $MavenSettings, '-s', $MavenSettings) }
-$arguments += if ($FullVerify) { @('clean', 'verify') } else { @('-Dtest=TransactionTargetTest,TransactionEmulatorTest', 'test') }
+$arguments += if ($FullVerify) { @('clean', 'verify') } else { @('-Dtest=TransactionTargetTest,TransactionEmulatorTest,PerformanceEmulatorTest', 'test') }
 Push-Location (Split-Path $PSScriptRoot -Parent)
 try { & mvn.cmd @arguments; $result = $LASTEXITCODE } finally { Pop-Location }
 exit $result

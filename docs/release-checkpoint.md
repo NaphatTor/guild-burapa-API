@@ -28,3 +28,9 @@ Local only. No production access, deploy, billing change or data change occurred
 - Emulator tests added: concurrent demotion, ADMIN-only reactivation. Existing Emulator tests for same-`seedVersion`, concurrent normalized flower names and interrupted provisioning retry ran and passed.
 
 Deploy order, commands and rollback are unchanged from the section above and the [UI release checklist](https://github.com/NaphatTor/guild-burapa-UI/blob/main/firebase/release-checkpoint.md). No Firestore index, rule or data migration is needed for this API change. Rollback is a Render rollback to the previously recorded deployment ID.
+
+## 2026-10-29 guild performance release (code only)
+
+- New `performance` package: rounds, scores (SCORE / NO_SCORE / ABSENT, missing = not recorded), cumulative donation snapshots, pass threshold, and an Emulator-only sheet importer. Contract in [performance.md](performance.md). New collections only; `members` is read, never written; seeds, flowers, accounts and auth unchanged; rules and indexes unchanged.
+- Gates before deploy: `clean verify` with all four local Emulator opt-ins: 146 run, 0 failed, 1 skipped (live credential smoke), with one test excluded and run on its own: `TransactionEmulatorTest#adminsDemotingEachOtherAtTheSameTimeLeaveExactlyOneActiveAdmin` assumes no other active ADMIN exists, but the shared local Emulator holds the E2E `e2eadmin`; with that account temporarily inactive the test passed (1/1) and the account was restored. No admin code changed.
+- Free-tier impact: Firestore reads only on page use (estimate in performance.md); no scheduled job, no new service, Firebase Spark and Render Free unchanged.

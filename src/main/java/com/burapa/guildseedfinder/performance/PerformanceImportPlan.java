@@ -1,0 +1,255 @@
+package com.burapa.guildseedfinder.performance;
+
+import com.burapa.guildseedfinder.common.error.InvalidRequestException;
+
+import java.text.Normalizer;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Turns CSV exports of the guild sheet ("Master" and "บริจาค") into rounds, scores and donation snapshots.
+ * Pure parsing: no Firestore access. Members are matched only through the explicit mapping a person confirmed;
+ * similar names are never matched automatically, and members who left are skipped.
+ */
+public final class PerformanceImportPlan {
+    public record Issue(String severity, String code, String where) {}
+
+    public final Map<Integer, CompetitionRound> rounds = new TreeMap<>();
+    public final Map<Integer, List<PerformanceRequests.ScoreWrite>> scores = new TreeMap<>();
+    public final Map<String, List<DonationRecord>> donations = new LinkedHashMap<>();
+    public final List<String> importedNames = new ArrayList<>();
+    public final List<String> skippedDeparted = new ArrayList<>();
+    public final List<String> skippedByMapping = new ArrayList<>();
+    public final List<Issue> issues = new ArrayList<>();
+    public Integer sheetThreshold;
+    private final java.util.Set<String> masterNames = new java.util.HashSet<>();
+    private final java.util.Set<String> ignoredDonationColumns = new java.util.HashSet<>();
+
+    static final String NAME_HEADER = "ชื่อสมาชิกปัจจุบัน";
+    static final String STATUS_HEADER = "สถานะ";
+    static final String THRESHOLD_LABEL = "เกณฑ์คะแนนขั้นต่ำต่อรอบ";
+    private static final Pattern ROUND_HEADER = Pattern.compile("^คะแนน\\s*รอบ\\s*(\\d{1,6})$");
+    private static final Pattern THAI_DATE = Pattern.compile("^(\\d{1,2})\\s*-\\s*([ก-๙.]+)\\s*-\\s*(\\d{2}|\\d{4})$");
+    private static final Map<String, Integer> THAI_MONTHS = Map.ofEntries(
+            Map.entry("ม.ค.", 1), Map.entry("ก.พ.", 2), Map.entry("มี.ค.", 3), Map.entry("เม.ย.", 4), Map.entry("พ.ค.", 5),
+            Map.entry("มิ.ย.", 6), Map.entry("ก.ค.", 7), Map.entry("ส.ค.", 8), Map.entry("ก.ย.", 9), Map.entry("ต.ค.", 10),
+            Map.entry("พ.ย.", 11), Map.entry("ธ.ค.", 12));
+
+    /** Explicit, human-confirmed inputs. A null memberId means "do not import this sheet name". */
+    public record Mapping(Map<String, String> members, Map<String, String> donationColumns) {}
+
+    public int errors() { return (int) issues.stream().filter(issue -> issue.severity().equals("error")).count(); }
+    public int scoreCount() { return scores.values().stream().mapToInt(List::size).sum(); }
+    public int donationCount() { return donations.values().stream().mapToInt(List::size).sum(); }
+
+    public static PerformanceImportPlan parse(String masterCsv, String donationCsv, Mapping mapping) {
+        var plan = new PerformanceImportPlan();
+        var members = new LinkedHashMap<String, String>();
+        mapping.members().forEach((name, id) -> members.put(normalize(name), id));
+        var donationColumns = new LinkedHashMap<String, String>();
+        mapping.donationColumns().forEach((header, date) -> donationColumns.put(normalize(header), date));
+        // A column mapped to null is skipped on purpose; any other value must be a real date.
+        donationColumns.forEach((header, date) -> {
+            if (date == null) { plan.ignoredDonationColumns.add(header); return; }
+            try { PerformanceRequests.date(date); } catch (InvalidRequestException exception) { plan.error("INVALID_DONATION_DATE", header); }
+        });
+        var usedIds = new java.util.HashSet<String>();
+        members.forEach((name, id) -> {
+            if (id == null) return;
+            try { PerformanceRequests.memberId(id); } catch (InvalidRequestException exception) { plan.error("INVALID_MEMBER_ID", name); }
+            if (!usedIds.add(id)) plan.error("MEMBER_ID_MAPPED_TWICE", name);
+        });
+        plan.readMaster(Csv.parse(masterCsv), members, donationColumns);
+        if (donationCsv != null) plan.readDonations(Csv.parse(donationCsv), members, donationColumns);
+        return plan;
+    }
+
+    private void readMaster(List<List<String>> rows, Map<String, String> members, Map<String, String> donationColumns) {
+        int headerIndex = headerRow(rows);
+        if (headerIndex < 0) { error("MASTER_HEADER_NOT_FOUND", "Master"); return; }
+        List<String> header = rows.get(headerIndex);
+        List<String> dates = headerIndex > 0 ? rows.get(headerIndex - 1) : List.of();
+        for (int r = 0; r < headerIndex; r++) {
+            List<String> row = rows.get(r);
+            for (int c = 0; c < row.size(); c++) if (normalize(row.get(c)).equals(THRESHOLD_LABEL)) {
+                // The value sits in the first filled cell to the right of the label (merged cells export as blanks).
+                for (int v = c + 1; v < row.size(); v++) {
+                    String value = normalize(row.get(v)).replace(",", "");
+                    if (value.isEmpty()) continue;
+                    if (value.matches("\\d{1,8}")) sheetThreshold = Integer.parseInt(value);
+                    break;
+                }
+            }
+        }
+        int nameColumn = header.indexOf(NAME_HEADER), statusColumn = header.indexOf(STATUS_HEADER);
+        var roundColumns = new LinkedHashMap<Integer, Integer>();
+        for (int c = 0; c < header.size(); c++) {
+            Matcher matcher = ROUND_HEADER.matcher(header.get(c));
+            if (matcher.matches()) roundColumns.put(c, Integer.parseInt(matcher.group(1)));
+        }
+        var masterDonationColumns = donationColumnIndexes(header, donationColumns);
+        // A round becomes part of the import only when its column has a date or at least one value.
+        for (var entry : roundColumns.entrySet()) {
+            int column = entry.getKey(), roundNo = entry.getValue();
+            String rawDate = column < dates.size() ? normalize(dates.get(column)) : "";
+            boolean hasValue = false;
+            for (int r = headerIndex + 1; r < rows.size(); r++) if (column < rows.get(r).size() && !normalize(rows.get(r).get(column)).isEmpty()) hasValue = true;
+            if (rawDate.isEmpty() && !hasValue) continue;
+            String date = sheetDate(rawDate);
+            if (date == null) { error("ROUND_DATE_UNREADABLE", "รอบ " + roundNo); continue; }
+            rounds.put(roundNo, new CompetitionRound(roundNo, date));
+        }
+        var seen = new java.util.HashSet<String>();
+        for (int r = headerIndex + 1; r < rows.size(); r++) {
+            List<String> row = rows.get(r);
+            String name = nameColumn < row.size() ? normalize(row.get(nameColumn)) : "";
+            // The member table ends at its first blank name; the status summary below it is not member data.
+            if (name.isEmpty()) { if (!seen.isEmpty()) break; continue; }
+            if (!seen.add(name)) { error("DUPLICATE_SHEET_NAME", name); continue; }
+            masterNames.add(name);
+            String status = statusColumn >= 0 && statusColumn < row.size() ? normalize(row.get(statusColumn)) : "";
+            String memberId = target(name, status, members);
+            if (memberId == null) continue;
+            importedNames.add(name);
+            for (var entry : roundColumns.entrySet()) {
+                if (!rounds.containsKey(entry.getValue())) continue;
+                String cell = entry.getKey() < row.size() ? normalize(row.get(entry.getKey())) : "";
+                var write = scoreCell(memberId, cell);
+                if (write == INVALID) error("SCORE_CELL_UNREADABLE", name + " รอบ " + entry.getValue());
+                else if (write != null) scores.computeIfAbsent(entry.getValue(), key -> new ArrayList<>()).add(write);
+            }
+            addDonations(memberId, name, row, masterDonationColumns);
+        }
+    }
+
+    private void readDonations(List<List<String>> rows, Map<String, String> members, Map<String, String> donationColumns) {
+        int headerIndex = headerRow(rows);
+        if (headerIndex < 0) { error("DONATION_HEADER_NOT_FOUND", "บริจาค"); return; }
+        List<String> header = rows.get(headerIndex);
+        int nameColumn = header.indexOf(NAME_HEADER), statusColumn = header.indexOf(STATUS_HEADER);
+        var columns = donationColumnIndexes(header, donationColumns);
+        for (int r = headerIndex + 1; r < rows.size(); r++) {
+            List<String> row = rows.get(r);
+            String name = nameColumn < row.size() ? normalize(row.get(nameColumn)) : "";
+            String status = statusColumn >= 0 && statusColumn < row.size() ? normalize(row.get(statusColumn)) : "";
+            if (name.isEmpty() || status.isEmpty()) continue; // blank separator rows between active and departed members
+            // Status comes from Master; a donation row whose name is not in Master is reported, never guessed.
+            if (!masterNames.contains(name)) { warn("DONATION_NAME_NOT_IN_MASTER", name); continue; }
+            String memberId = target(name, status, members);
+            if (memberId != null) addDonations(memberId, name, row, columns);
+        }
+    }
+
+    /** Returns the memberId to import into, or null when the row is skipped (left the guild, or mapped to null). */
+    private String target(String name, String status, Map<String, String> members) {
+        switch (status) {
+            case "ออก/พ้นสภาพ" -> { if (!skippedDeparted.contains(name)) skippedDeparted.add(name); return null; }
+            case "ปกติ", "สมาชิกใหม่" -> { }
+            default -> { error("UNKNOWN_STATUS", name); return null; }
+        }
+        if (!members.containsKey(name)) { error("UNMAPPED_MEMBER", name); return null; }
+        String memberId = members.get(name);
+        if (memberId == null && !skippedByMapping.contains(name)) skippedByMapping.add(name);
+        return memberId;
+    }
+
+    private Map<Integer, String> donationColumnIndexes(List<String> header, Map<String, String> donationColumns) {
+        var result = new LinkedHashMap<Integer, String>();
+        for (int c = 0; c < header.size(); c++) {
+            String date = donationColumns.get(header.get(c));
+            if (date != null) result.put(c, date);
+            // A donation column the mapping does not name would be dropped silently, so it stops the import instead.
+            else if (header.get(c).startsWith("บริจาค") && !ignoredDonationColumns.contains(header.get(c))) error("DONATION_COLUMN_NOT_MAPPED", header.get(c));
+        }
+        return result;
+    }
+
+    private void addDonations(String memberId, String name, List<String> row, Map<Integer, String> columns) {
+        for (var entry : columns.entrySet()) {
+            String cell = entry.getKey() < row.size() ? normalize(row.get(entry.getKey())).replace(",", "") : "";
+            if (cell.isEmpty() || cell.equals("-")) continue;
+            if (!cell.matches("\\d{1,13}")) { error("DONATION_CELL_UNREADABLE", name); continue; }
+            String date;
+            try { date = PerformanceRequests.date(entry.getValue()); } catch (InvalidRequestException exception) { continue; }
+            var record = new DonationRecord(Long.parseLong(cell), date);
+            var list = donations.computeIfAbsent(memberId, key -> new ArrayList<>());
+            var same = list.stream().filter(existing -> existing.recordedOn().equals(date)).findFirst();
+            if (same.isEmpty()) list.add(record);
+            else if (same.get().total() != record.total()) error("DONATION_CONFLICT_SAME_DATE", name + " " + date);
+        }
+    }
+
+    private static final PerformanceRequests.ScoreWrite INVALID = new PerformanceRequests.ScoreWrite("", null, null);
+
+    static PerformanceRequests.ScoreWrite scoreCell(String memberId, String cell) {
+        if (cell.isEmpty()) return null; // not recorded
+        if (cell.equals("-") || cell.equals("–")) return new PerformanceRequests.ScoreWrite(memberId, ScoreKind.ABSENT, null);
+        if (cell.equals("ไม่มีคะแนน")) return new PerformanceRequests.ScoreWrite(memberId, ScoreKind.NO_SCORE, null);
+        String digits = cell.replace(",", "");
+        if (!digits.matches("\\d{1,8}")) return INVALID;
+        return new PerformanceRequests.ScoreWrite(memberId, ScoreKind.SCORE, Integer.parseInt(digits));
+    }
+
+    /** "20-ก.ย.-69" (Buddhist year, 2 or 4 digits) or ISO "2026-09-20". */
+    static String sheetDate(String value) {
+        try { return PerformanceRequests.date(value); } catch (InvalidRequestException ignored) { }
+        Matcher matcher = THAI_DATE.matcher(value);
+        if (!matcher.matches()) return null;
+        Integer month = THAI_MONTHS.get(matcher.group(2));
+        if (month == null) return null;
+        int year = Integer.parseInt(matcher.group(3));
+        int buddhist = year < 100 ? 2500 + year : year;
+        String iso = String.format("%04d-%02d-%02d", buddhist - 543, month, Integer.parseInt(matcher.group(1)));
+        try { return PerformanceRequests.date(iso); } catch (InvalidRequestException exception) { return null; }
+    }
+
+    private static int headerRow(List<List<String>> rows) {
+        for (int r = 0; r < rows.size(); r++) if (rows.get(r).contains(NAME_HEADER)) return r;
+        return -1;
+    }
+
+    static String normalize(String value) {
+        return value == null ? "" : Normalizer.normalize(value, Normalizer.Form.NFC).replaceAll("\\s+", " ").trim();
+    }
+
+    private void error(String code, String where) {
+        var issue = new Issue("error", code, where);
+        if (!issues.contains(issue)) issues.add(issue);
+    }
+    private void warn(String code, String where) {
+        var issue = new Issue("warning", code, where);
+        if (!issues.contains(issue)) issues.add(issue);
+    }
+
+    /** Minimal RFC 4180 reader: quoted fields, doubled quotes, and line breaks inside quotes. Cells are normalized. */
+    static final class Csv {
+        private Csv() {}
+        static List<List<String>> parse(String text) {
+            var rows = new ArrayList<List<String>>();
+            var row = new ArrayList<String>();
+            var cell = new StringBuilder();
+            boolean quoted = false;
+            String source = text.startsWith("﻿") ? text.substring(1) : text;
+            for (int i = 0; i < source.length(); i++) {
+                char ch = source.charAt(i);
+                if (quoted) {
+                    if (ch == '"' && i + 1 < source.length() && source.charAt(i + 1) == '"') { cell.append('"'); i++; }
+                    else if (ch == '"') quoted = false;
+                    else cell.append(ch);
+                } else if (ch == '"') quoted = true;
+                else if (ch == ',') { row.add(normalize(cell.toString())); cell.setLength(0); }
+                else if (ch == '\n' || ch == '\r') {
+                    if (ch == '\r' && i + 1 < source.length() && source.charAt(i + 1) == '\n') i++;
+                    row.add(normalize(cell.toString())); cell.setLength(0); rows.add(row); row = new ArrayList<>();
+                } else cell.append(ch);
+            }
+            if (cell.length() > 0 || !row.isEmpty()) { row.add(normalize(cell.toString())); rows.add(row); }
+            return rows;
+        }
+    }
+}

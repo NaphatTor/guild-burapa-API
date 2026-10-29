@@ -1,0 +1,13 @@
+package com.burapa.guildseedfinder.performance;
+
+/** Picks which cumulative total is "latest". Totals are snapshots, so the newer date wins and nothing is summed. */
+final class DonationLatest {
+    private DonationLatest() {}
+
+    /** Returns the record that should be shown as latest after {@code incoming} is stored. */
+    static DonationRecord choose(DonationRecord current, DonationRecord incoming) {
+        if (current == null) return incoming;
+        // ISO yyyy-MM-dd sorts correctly as text. A same-day correction replaces the earlier value.
+        return incoming.recordedOn().compareTo(current.recordedOn()) >= 0 ? incoming : current;
+    }
+}

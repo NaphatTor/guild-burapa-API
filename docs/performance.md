@@ -1,0 +1,73 @@
+# Guild performance: race scores and cumulative donations
+
+Added 2026-10-29. **Not deployed.** Seeds, flowers, accounts and authentication are untouched: this feature only reads `members` and writes its own collections.
+
+## Firestore
+
+| Path | Fields | Notes |
+| --- | --- | --- |
+| `competitionRounds/{roundNo}` | `roundNo`, `date` (yyyy-MM-dd) | Open ended; a duplicate `roundNo` is `409 CONFLICT`. |
+| `competitionScores/{roundNo}_{memberId}` | `roundNo`, `memberId`, `kind`, `score` | `kind` is `SCORE` (0 included), `NO_SCORE` (in the guild, not on the board) or `ABSENT` (not in the guild). **No document = not recorded yet.** |
+| `donationTotals/{memberId}` | `total`, `recordedOn` | Latest cumulative snapshot = newest `recordedOn`. Snapshots are never added together. |
+| `donationTotals/{memberId}/updates/{id}` | `total`, `recordedOn` | Every update. Imports use id `import-{date}` so a rerun rewrites instead of duplicating. |
+| `settings/performance` | `passThreshold` | Missing document means 230. |
+
+Firestore rules stay deny-all; only the API reads and writes. Equality and `in` queries use single-field indexes, so `firestore.indexes.json` is unchanged.
+
+## API
+
+| Method | Path | Role |
+| --- | --- | --- |
+| GET | `/api/v1/performance?recentRounds=6` | MEMBER, ADMIN. All rounds, active members only, scores for the newest `recentRounds` rounds. |
+| GET | `/api/v1/performance/rounds` | MEMBER, ADMIN. Rounds and threshold only. |
+| GET | `/api/v1/performance/members/{memberId}/scores` | MEMBER, ADMIN. Every round for one active member (404 for a member who left). |
+| GET | `/api/v1/performance/members/{memberId}/donations` | MEMBER, ADMIN. Latest snapshot plus history. |
+| POST | `/api/v1/admin/performance/rounds` | ADMIN. `{"roundNo":8,"date":"2026-11-08"}` |
+| PATCH | `/api/v1/admin/performance/rounds/{roundNo}` | ADMIN. `{"date":"2026-11-09"}` |
+| PUT | `/api/v1/admin/performance/rounds/{roundNo}/scores` | ADMIN. Up to 200 entries, all or nothing. `kind` `CLEAR` returns a member to "not recorded". |
+| POST | `/api/v1/admin/performance/members/{memberId}/donations` | ADMIN. `{"total":6980,"recordedOn":"2026-10-25"}` |
+| PUT | `/api/v1/admin/performance/settings` | ADMIN. `{"passThreshold":230}` |
+
+Members who leave (`members.active = false`) disappear from every list; their stored history is kept. Writes for inactive members are rejected.
+
+**Read cost (estimate, not measured):** one overview load is about rounds + 6 × active members + active members × 2 + 1 documents, roughly 300 for 34 members. The Spark daily read quota (50,000) allows about 160 such loads a day; add caching if usage grows.
+
+## Importing the guild sheet
+
+Nothing is matched by name similarity, and members marked `ออก/พ้นสภาพ` are skipped. The importer has **no production mode**; production import needs separate authorization and a reviewed run.
+
+1. In Google Sheets, download each tab as CSV (`File > Download > Comma-separated values`): `Master` and `บริจาค`. Keep them under the ignored `migration-private/` folder.
+2. Write `migration-private/performance-mapping.json`. Every active sheet name must map to a confirmed `memberId` (or `null` to skip it on purpose). Every column whose header starts with `บริจาค`, in either CSV, must be listed with the date its cumulative total was read, or with `null` to skip it on purpose; an unlisted column stops the import (`DONATION_COLUMN_NOT_MAPPED`) so no history is dropped silently. Dates are confirmed by a person, never inferred:
+
+```json
+{
+  "members": {
+    "<name exactly as in the sheet>": "<memberId from Firestore>",
+    "<another sheet name to leave out>": null
+  },
+  "donationColumns": {
+    "บริจาค รอบ 3 (สะสม)": "<yyyy-MM-dd>",
+    "บริจาค รอบ 4 (สะสม)": "<yyyy-MM-dd>",
+    "บริจาครอบ 6 (25 ต.ค. 69)": "2026-10-25"
+  }
+}
+```
+
+3. Dry runs, then apply to the local Emulator only:
+
+```powershell
+.\scripts\import-performance.ps1 -Master migration-private\master.csv -Donations migration-private\donations.csv -Mapping migration-private\performance-mapping.json
+$env:FIRESTORE_EMULATOR_HOST = '127.0.0.1:8083'
+.\scripts\import-performance.ps1 -Master ... -Mapping ... -CheckEmulator
+.\scripts\import-performance.ps1 -Master ... -Mapping ... -Apply
+```
+
+The console prints counts only; names and issues go to a new JSON report under `migration-private/`. Exit code 2 means a fix is needed (unmapped name or donation column, unreadable cell or date, a memberId that is missing or inactive, a round whose stored date differs). Rerunning is safe.
+
+Round columns become rounds only when they have a date or a value; dates such as `20-ก.ย.-69` are read as Buddhist-era two-digit years. Cells: number = `SCORE`, `-` = `ABSENT`, `ไม่มีคะแนน` = `NO_SCORE`, empty = not recorded.
+
+## Tests (2026-10-29)
+
+- `mvn test`: 143 run, 0 failures, 9 skipped (other opt-in Emulator suites). `PerformanceEmulatorTest` (4) ran against the local Emulator with `RUN_PERFORMANCE_EMULATOR_TEST=true`.
+- `clean verify` and the import wrapper were not run: the local API JAR was locked by a running process.
+- UI: `npm test` 97 passed, `ng build` passed; browser check at 390, 820 and 1280 px against the Emulator.
