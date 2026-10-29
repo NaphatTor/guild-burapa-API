@@ -1,0 +1,98 @@
+package com.burapa.guildseedfinder.member;
+
+import com.burapa.guildseedfinder.common.error.InvalidRequestException;
+import com.google.api.core.ApiFutures;
+import com.google.cloud.firestore.CollectionReference;
+import com.google.cloud.firestore.DocumentReference;
+import com.google.cloud.firestore.DocumentSnapshot;
+import com.google.cloud.firestore.Firestore;
+import com.google.cloud.firestore.QuerySnapshot;
+import com.google.cloud.firestore.Transaction;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+
+/** Regression for A2: flower validation in a seed save is one batched read, not one sequential read per flower. */
+class SeedDaoBatchReadTest {
+    private final Firestore firestore = mock(Firestore.class);
+    private final Transaction transaction = mock(Transaction.class);
+    private final DocumentReference memberRef = mock(DocumentReference.class);
+    private final CollectionReference flowers = mock(CollectionReference.class);
+    private final CollectionReference seeds = mock(CollectionReference.class);
+
+    @SuppressWarnings("unchecked")
+    SeedDaoBatchReadTest() throws Exception {
+        var members = mock(CollectionReference.class);
+        when(firestore.collection("members")).thenReturn(members);
+        when(members.document("m1")).thenReturn(memberRef);
+        when(memberRef.collection("seeds")).thenReturn(seeds);
+        when(firestore.collection("flowers")).thenReturn(flowers);
+        var member = mock(DocumentSnapshot.class);
+        when(member.exists()).thenReturn(true);
+        when(member.getBoolean("active")).thenReturn(true);
+        when(member.get("seedVersion")).thenReturn(4L);
+        when(transaction.get(memberRef)).thenReturn(ApiFutures.immediateFuture(member));
+        var current = mock(QuerySnapshot.class);
+        when(current.getDocuments()).thenReturn(List.of());
+        when(transaction.get(seeds)).thenReturn(ApiFutures.immediateFuture(current));
+        when(seeds.document(any(String.class))).thenReturn(mock(DocumentReference.class));
+        when(firestore.runTransaction(any(Transaction.Function.class))).thenAnswer(invocation -> {
+            Transaction.Function<?> function = invocation.getArgument(0);
+            return ApiFutures.immediateFuture(function.updateCallback(transaction));
+        });
+    }
+
+    private DocumentSnapshot flower(String id, boolean exists, Boolean active) {
+        var reference = mock(DocumentReference.class);
+        when(flowers.document(id)).thenReturn(reference);
+        var snapshot = mock(DocumentSnapshot.class);
+        when(snapshot.exists()).thenReturn(exists);
+        when(snapshot.getBoolean("active")).thenReturn(active);
+        return snapshot;
+    }
+
+    @SuppressWarnings("unchecked")
+    private void batch(DocumentSnapshot... snapshots) throws Exception {
+        when(transaction.getAll(any(DocumentReference[].class))).thenReturn(ApiFutures.immediateFuture(List.of(snapshots)));
+    }
+
+    @Test
+    void validatesEveryFlowerWithOneBatchedRead() throws Exception {
+        var ids = new ArrayList<String>();
+        var snapshots = new ArrayList<DocumentSnapshot>();
+        for (int i = 0; i < 400; i++) { ids.add("f" + i); snapshots.add(flower("f" + i, true, true)); }
+        batch(snapshots.toArray(DocumentSnapshot[]::new));
+
+        var result = new SeedDao(firestore).save("m1", 4, ids);
+
+        assertEquals(5, result.seedVersion());
+        assertEquals(400, result.flowerIds().size());
+        verify(transaction, times(1)).getAll(any(DocumentReference[].class));
+        for (String id : ids) verify(flowers).document(id);
+        verify(transaction, never()).get(flowers.document("f0")); // no per-flower single read
+        verify(transaction).update(eq(memberRef), any());
+    }
+
+    @Test
+    void rejectsMissingOrInactiveFlowerBeforeAnyWrite() throws Exception {
+        batch(flower("ok", true, true), flower("old", true, false));
+        assertThrows(InvalidRequestException.class, () -> new SeedDao(firestore).save("m1", 4, List.of("ok", "old")));
+        verify(transaction, never()).create(any(DocumentReference.class), any());
+        verify(transaction, never()).update(any(DocumentReference.class), any());
+
+        batch(flower("gone", false, null));
+        assertThrows(InvalidRequestException.class, () -> new SeedDao(firestore).save("m1", 4, List.of("gone")));
+    }
+
+    @Test
+    void emptyListNeedsNoFlowerReadAndStillBumpsOnlyWhenChanged() throws Exception {
+        var result = new SeedDao(firestore).save("m1", 4, List.of());
+        assertEquals(4, result.seedVersion());
+        verify(transaction, never()).getAll(any(DocumentReference[].class));
+    }
+}

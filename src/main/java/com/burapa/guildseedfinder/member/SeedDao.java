@@ -5,6 +5,7 @@ import com.burapa.guildseedfinder.common.error.DataUnavailableException;
 import com.burapa.guildseedfinder.common.error.InvalidRequestException;
 import com.burapa.guildseedfinder.common.error.ResourceNotFoundException;
 import com.google.cloud.firestore.CollectionReference;
+import com.google.cloud.firestore.DocumentReference;
 import com.google.cloud.firestore.DocumentSnapshot;
 import com.google.cloud.firestore.FieldValue;
 import com.google.cloud.firestore.Firestore;
@@ -55,11 +56,7 @@ public class SeedDao {
                 Set<String> current = new HashSet<>();
                 for (var document : currentDocuments) current.add(document.getId());
                 Set<String> desired = new HashSet<>(flowerIds);
-                for (String flowerId : desired) {
-                    var flower = transaction.get(firestore.collection("flowers").document(flowerId)).get();
-                    if (!flower.exists() || !Boolean.TRUE.equals(flower.getBoolean("active")))
-                        throw new InvalidRequestException();
-                }
+                requireActiveFlowers(transaction, desired);
                 if (current.equals(desired)) return new SeedInventory(memberId, version, flowerIds.stream().sorted().toList());
                 for (String flowerId : current) if (!desired.contains(flowerId))
                     transaction.delete(seeds.document(flowerId));
@@ -78,6 +75,16 @@ public class SeedDao {
         } catch (TimeoutException exception) {
             throw new DataUnavailableException();
         }
+    }
+
+    /** One batched transactional read for every requested flower instead of up to 400 sequential round trips. */
+    private void requireActiveFlowers(com.google.cloud.firestore.Transaction transaction, Set<String> flowerIds)
+            throws InterruptedException, ExecutionException {
+        if (flowerIds.isEmpty()) return;
+        var flowers = firestore.collection("flowers");
+        DocumentReference[] references = flowerIds.stream().map(flowers::document).toArray(DocumentReference[]::new);
+        for (DocumentSnapshot flower : transaction.getAll(references).get())
+            if (!flower.exists() || !Boolean.TRUE.equals(flower.getBoolean("active"))) throw new InvalidRequestException();
     }
 
     private static long activeVersion(DocumentSnapshot document) {
