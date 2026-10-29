@@ -78,7 +78,7 @@ Round columns become rounds only when they have a date or a value; dates such as
 - Mapping keys for donation columns must match the header text exactly. The real headers are `บริจาครอบ 3 (สะสม)`, `บริจาครอบ 4 (สะสม)` and `บริจาครอบ 6 (25 ต.ค.69)` on the donation tab and `บริจาครอบ 6 (สะสม)` on the Master tab, with no space between `บริจาค` and `รอบ`.
 - A placeholder such as `<กรอก memberId ที่ยืนยันแล้ว>` used for several members is reported as `INVALID_MEMBER_ID` and `MEMBER_ID_MAPPED_TWICE`, and their donations then also collide as `DONATION_CONFLICT_SAME_DATE`. Those errors disappear once every member has its own real memberId.
 - memberId values must come from `GET /api/v1/members` on the target (names there are the member's `gameName`); do not derive them from a name hash. On Production only three members use the `legacy-` hash form, the others have random ids.
-## Importing into Production (add-only, prepared 2026-10-29, not yet run)
+## Importing into Production (add-only, run once on 2026-10-29)
 
 The Java importer still has no Production mode. Production goes through the existing ADMIN endpoints with a sender that only adds:
 
@@ -88,3 +88,5 @@ The Java importer still has no Production mode. Production goes through the exis
 4. `runImport(api, payload, { apply: false })` is the default dry run (GET only). Writing needs `{ apply: true, confirm: 'WRITE-NEW-ONLY' }` and the owner's separate go-ahead.
 
 Checked: `node --test scripts/performance-production-import.test.mjs` (9 pass; removing the "score already recorded" guard makes a test fail), `PerformanceImportPayloadTest`, and 18 checks against the real local API on the Auth/Firestore Emulator (dry run writes nothing, apply, rerun, existing score/donation/round kept, departed member refused, member list unchanged).
+
+Result (2026-10-29, owner-authorized, through the owner's own ADMIN session): Production was empty before (0 rounds, 0 scores, 0 donation snapshots). The sender wrote 6 rounds, 204 scores and 79 donation snapshots for 34 active members with 0 skipped, 0 refused and 0 problems. A read-back from the live API matched the hand-over file on every round date, all 204 scores and all 34 members' snapshots and latest totals. Member list stayed at 34 active; the 13 departed members were not imported. Donation dates for rounds 3 and 4 (2026-10-04, 2026-10-11) were inferred from the race dates, not read from the sheet. The sender is not meant to be rerun on this data: a member who already has donation data is skipped on purpose.
