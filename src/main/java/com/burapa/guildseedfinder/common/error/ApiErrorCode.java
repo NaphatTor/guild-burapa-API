@@ -6,7 +6,10 @@ public enum ApiErrorCode {
     INVALID_REQUEST("Request is invalid."),
     NOT_FOUND("Resource was not found."),
     CONFLICT("Resource already exists or changed."),
-    DATA_UNAVAILABLE("The data service is unavailable.");
+    DATA_UNAVAILABLE("The data service is unavailable."),
+    METHOD_NOT_ALLOWED("The request method is not supported."),
+    UNSUPPORTED_MEDIA_TYPE("The request content type is not supported."),
+    INTERNAL_ERROR("An unexpected error occurred.");
 
     private final String message;
 

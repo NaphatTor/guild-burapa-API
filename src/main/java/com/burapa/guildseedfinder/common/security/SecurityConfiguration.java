@@ -2,6 +2,7 @@ package com.burapa.guildseedfinder.common.security;
 
 import com.burapa.guildseedfinder.common.error.ApiErrorCode;
 import com.burapa.guildseedfinder.common.error.ApiErrorWriter;
+import jakarta.servlet.DispatcherType;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
@@ -40,6 +41,10 @@ public class SecurityConfiguration {
                 .requestCache(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
+                        // The container re-dispatches unhandled failures to /error. That internal ERROR dispatch must not be
+                        // re-authorized as an anonymous request, or every failure turns into 401/403. A direct client
+                        // request to /error is a REQUEST dispatch and still reaches denyAll below.
+                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/health", "/api/v1/health/ready").permitAll()
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/v1/**").hasAnyRole("MEMBER", "ADMIN")
