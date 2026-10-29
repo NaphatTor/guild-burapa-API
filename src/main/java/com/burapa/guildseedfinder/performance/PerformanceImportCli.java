@@ -37,7 +37,7 @@ public final class PerformanceImportCli {
 
     static int run(String[] args) {
         try {
-            Path master = null, donations = null, mappingFile = null, report = null;
+            Path master = null, donations = null, mappingFile = null, report = null, payload = null;
             boolean apply = false, emulator = false;
             for (int i = 0; i < args.length; i++) {
                 switch (args[i]) {
@@ -45,6 +45,7 @@ public final class PerformanceImportCli {
                     case "--donations" -> donations = Path.of(args[++i]);
                     case "--mapping" -> mappingFile = Path.of(args[++i]);
                     case "--report" -> report = Path.of(args[++i]);
+                    case "--payload" -> payload = Path.of(args[++i]);
                     case "--emulator" -> emulator = true;
                     case "--apply" -> { apply = true; emulator = true; }
                     default -> throw new IllegalArgumentException("UNKNOWN_ARGUMENT");
@@ -53,6 +54,7 @@ public final class PerformanceImportCli {
             if (master == null || mappingFile == null) throw new IllegalArgumentException("MASTER_AND_MAPPING_REQUIRED");
             report = privateReport(report);
             var plan = PerformanceImportPlan.parse(read(master), donations == null ? null : read(donations), mapping(readJson(mappingFile)));
+            if (payload != null && plan.errors() == 0) writePayload(plan, privateReport(payload));
             Map<String, Object> changes = null;
             if (emulator && plan.errors() == 0) {
                 try (var db = MigrationStore.connect(System.getenv("FIRESTORE_EMULATOR_HOST"))) {
@@ -86,6 +88,35 @@ public final class PerformanceImportCli {
             System.err.println("Performance import failed (details withheld). Check the Emulator and CSV format. Rerunning is safe: rounds are kept, scores and dated snapshots are rewritten in place.");
             return 3;
         }
+    }
+
+    /**
+     * Offline hand-over file for the add-only sender ({@code scripts/performance-production-import.mjs}). It holds exactly
+     * what the plan would write: only members present in the mapping, so departed members never appear. Nothing here is
+     * sent anywhere by this CLI.
+     */
+    static void writePayload(PerformanceImportPlan plan, Path target) throws Exception {
+        var rounds = new ArrayList<Map<String, Object>>();
+        plan.rounds.values().forEach(round -> rounds.add(Map.of("roundNo", round.roundNo(), "date", round.date())));
+        var scores = new LinkedHashMap<String, Object>();
+        plan.scores.forEach((roundNo, writes) -> {
+            var entries = new ArrayList<Map<String, Object>>();
+            for (var write : writes) {
+                var entry = new LinkedHashMap<String, Object>();
+                entry.put("memberId", write.memberId()); entry.put("kind", write.kind().name());
+                if (write.score() != null) entry.put("score", write.score());
+                entries.add(entry);
+            }
+            scores.put(Integer.toString(roundNo), entries);
+        });
+        var donationMap = new LinkedHashMap<String, Object>();
+        plan.donations.forEach((memberId, records) -> donationMap.put(memberId, records.stream()
+                .sorted(java.util.Comparator.comparing(DonationRecord::recordedOn))
+                .map(record -> Map.of("total", record.total(), "recordedOn", record.recordedOn())).toList()));
+        var body = new LinkedHashMap<String, Object>();
+        body.put("schemaVersion", 1); body.put("rounds", rounds); body.put("scores", scores); body.put("donations", donationMap);
+        Files.createDirectories(target.getParent());
+        Files.writeString(target, JSON.toJson(body), StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW);
     }
 
     static Map<String, Object> inspect(PerformanceImportPlan plan, PerformanceDao dao) {

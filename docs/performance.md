@@ -78,3 +78,13 @@ Round columns become rounds only when they have a date or a value; dates such as
 - Mapping keys for donation columns must match the header text exactly. The real headers are `บริจาครอบ 3 (สะสม)`, `บริจาครอบ 4 (สะสม)` and `บริจาครอบ 6 (25 ต.ค.69)` on the donation tab and `บริจาครอบ 6 (สะสม)` on the Master tab, with no space between `บริจาค` and `รอบ`.
 - A placeholder such as `<กรอก memberId ที่ยืนยันแล้ว>` used for several members is reported as `INVALID_MEMBER_ID` and `MEMBER_ID_MAPPED_TWICE`, and their donations then also collide as `DONATION_CONFLICT_SAME_DATE`. Those errors disappear once every member has its own real memberId.
 - memberId values must come from `GET /api/v1/members` on the target (names there are the member's `gameName`); do not derive them from a name hash. On Production only three members use the `legacy-` hash form, the others have random ids.
+## Importing into Production (add-only, prepared 2026-10-29, not yet run)
+
+The Java importer still has no Production mode. Production goes through the existing ADMIN endpoints with a sender that only adds:
+
+1. Offline: `java ... PerformanceImportCli --master ... --donations ... --mapping ... --report migration-private\r.json --payload migration-private\payload.json` writes the hand-over file. Departed and skipped names are not in it.
+2. `scripts/performance-production-import.mjs` reads the target first (members, rounds, scores, donation history) and writes only what is missing, using only `POST /admin/performance/rounds`, `PUT /admin/performance/rounds/{n}/scores` and `POST /admin/performance/members/{id}/donations`. It never calls a member endpoint, never sends `CLEAR`, and refuses the whole run when any payload member is not active.
+3. Existing data is kept: an existing round with another date is skipped with its scores; a member who already has a score in a round keeps it; a member who already has any donation data gets none of the snapshots (a same-day or newer snapshot would move "latest"). Scores and donation history are re-read right before each write. A rerun writes nothing.
+4. `runImport(api, payload, { apply: false })` is the default dry run (GET only). Writing needs `{ apply: true, confirm: 'WRITE-NEW-ONLY' }` and the owner's separate go-ahead.
+
+Checked: `node --test scripts/performance-production-import.test.mjs` (9 pass; removing the "score already recorded" guard makes a test fail), `PerformanceImportPayloadTest`, and 18 checks against the real local API on the Auth/Firestore Emulator (dry run writes nothing, apply, rerun, existing score/donation/round kept, departed member refused, member list unchanged).
