@@ -6,6 +6,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
+import com.burapa.guildseedfinder.common.error.ConflictException;
 
 import java.security.Principal;
 
@@ -23,6 +25,19 @@ public class FlowerController {
 
     @PostMapping
     public ResponseEntity<FlowerSummary> create(@RequestBody CreateFlowerRequest request, Principal principal) {
-        return ResponseEntity.status(201).body(flowers.create(request.name(), principal.getName()));
+        try {
+            return ResponseEntity.status(201).body(flowers.create(request.name(), principal.getName()));
+        } catch (ConflictException conflict) {
+            // A deactivated flower keeps its id. Only an ADMIN may re-enable it; a MEMBER must not undo an administrator's
+            // curation, so members keep the 409. Missing or already-active flowers also stay 409.
+            if (!isAdmin(principal)) throw conflict;
+            return flowers.reactivateInactive(request.name(), principal.getName())
+                    .map(flower -> ResponseEntity.ok(flower)).orElseThrow(() -> conflict);
+        }
+    }
+
+    private static boolean isAdmin(Principal principal) {
+        return principal instanceof Authentication authentication
+                && authentication.getAuthorities().stream().anyMatch(grant -> "ROLE_ADMIN".equals(grant.getAuthority()));
     }
 }

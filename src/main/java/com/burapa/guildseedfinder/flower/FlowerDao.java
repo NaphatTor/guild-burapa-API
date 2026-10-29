@@ -9,6 +9,7 @@ import org.springframework.stereotype.Repository;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -50,6 +51,27 @@ public class FlowerDao {
             if (exception.getCause() instanceof ConflictException conflict) throw conflict;
             throw new DataUnavailableException();
         } catch (TimeoutException exception) {
+            throw new DataUnavailableException();
+        }
+    }
+
+    /**
+     * Re-enables a flower that exists with active=false (same deterministic id as its normalized name). Returns empty when the
+     * document is missing or already active, so callers keep the 409 for those cases. Existing member seed links are untouched.
+     */
+    public Optional<FlowerSummary> reactivateInactive(String name, String normalizedName, String flowerId) {
+        var reference = firestore.collection("flowers").document(flowerId);
+        try {
+            return Optional.ofNullable(firestore.runTransaction(transaction -> {
+                var existing = transaction.get(reference).get();
+                if (!existing.exists() || !Boolean.FALSE.equals(existing.getBoolean("active"))) return null;
+                transaction.update(reference, Map.of("active", true, "name", name, "updatedAt", FieldValue.serverTimestamp()));
+                return new FlowerSummary(flowerId, name, normalizedName, true);
+            }).get(10, TimeUnit.SECONDS));
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new DataUnavailableException();
+        } catch (ExecutionException | TimeoutException exception) {
             throw new DataUnavailableException();
         }
     }
