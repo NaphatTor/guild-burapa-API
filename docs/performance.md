@@ -71,3 +71,10 @@ Round columns become rounds only when they have a date or a value; dates such as
 - `mvn test`: 143 run, 0 failures, 9 skipped (other opt-in Emulator suites). `PerformanceEmulatorTest` (4) ran against the local Emulator with `RUN_PERFORMANCE_EMULATOR_TEST=true`.
 - `clean verify` and the import wrapper were not run: the local API JAR was locked by a running process.
 - UI: `npm test` 97 passed, `ng build` passed; browser check at 390, 820 and 1280 px against the Emulator.
+
+## Reading the real sheet (checked 2026-10-29)
+
+- Use the Google Sheets CSV export of each tab (File, Download, CSV). The donation tab keeps a status summary and analysis tables under the member table; the importer stops at the row that starts with "สรุป" and never reads what follows (a test pins this).
+- Mapping keys for donation columns must match the header text exactly. The real headers are `บริจาครอบ 3 (สะสม)`, `บริจาครอบ 4 (สะสม)` and `บริจาครอบ 6 (25 ต.ค.69)` on the donation tab and `บริจาครอบ 6 (สะสม)` on the Master tab, with no space between `บริจาค` and `รอบ`.
+- A placeholder such as `<กรอก memberId ที่ยืนยันแล้ว>` used for several members is reported as `INVALID_MEMBER_ID` and `MEMBER_ID_MAPPED_TWICE`, and their donations then also collide as `DONATION_CONFLICT_SAME_DATE`. Those errors disappear once every member has its own real memberId.
+- memberId values must come from `GET /api/v1/members` on the target (names there are the member's `gameName`); do not derive them from a name hash. On Production only three members use the `legacy-` hash form, the others have random ids.

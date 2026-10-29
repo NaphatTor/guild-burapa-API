@@ -135,6 +135,8 @@ public final class PerformanceImportPlan {
         var columns = donationColumnIndexes(header, donationColumns);
         for (int r = headerIndex + 1; r < rows.size(); r++) {
             List<String> row = rows.get(r);
+            // The member table ends where the sheet's own summary begins; the analysis blocks below it are not member data.
+            if (!row.isEmpty() && normalize(row.get(0)).startsWith("สรุป")) break;
             String name = nameColumn < row.size() ? normalize(row.get(nameColumn)) : "";
             String status = statusColumn >= 0 && statusColumn < row.size() ? normalize(row.get(statusColumn)) : "";
             if (name.isEmpty() || status.isEmpty()) continue; // blank separator rows between active and departed members

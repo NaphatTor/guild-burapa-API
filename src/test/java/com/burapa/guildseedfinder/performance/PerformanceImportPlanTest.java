@@ -108,4 +108,13 @@ class PerformanceImportPlanTest {
         var unfilled = PerformanceImportPlan.parse(MASTER, DONATIONS, new PerformanceImportPlan.Mapping(members("alpha-id", "beta-id"), placeholder));
         assertTrue(unfilled.issues.stream().anyMatch(issue -> issue.code().equals("INVALID_DONATION_DATE")));
     }
+
+    @Test
+    void donationSheetStopsAtTheSummaryBlockBelowTheMemberTable() {
+        // The real sheet keeps a status summary and analysis tables under the members; their rows must never be read as members.
+        String withSummary = DONATIONS + "\n,,,,,,\n,,,,,,\nสรุปภาพรวมสถานะ,,,,,,\n,,ปกติ,16,,,\n,,Fixture Alpha,2240,150,70,9999";
+        var plan = PerformanceImportPlan.parse(MASTER, withSummary, new PerformanceImportPlan.Mapping(members("alpha-id", "beta-id"), COLUMNS));
+        assertTrue(plan.issues.isEmpty(), plan.issues.toString());
+        assertEquals(new DonationRecord(6650, "2026-10-25"), plan.donations.get("alpha-id").getLast());
+    }
 }
