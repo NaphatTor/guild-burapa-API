@@ -22,8 +22,10 @@ import java.util.UUID;
 public class AdminAccountDao {
     private final Firestore firestore;
 
+    /** รับ Firestore มาใช้อ่านและเขียนข้อมูลบัญชี */
     public AdminAccountDao(Firestore firestore) { this.firestore = firestore; }
 
+    /** จองชื่อผู้ใช้ใน usernames (PROVISIONING) ด้วย transaction ถ้าชื่อซ้ำโยน Conflict */
     PendingAccount reserve(AdminRequests.AccountCreate request) {
         var index = firestore.collection("usernames").document(request.username());
         String proposedUid = UUID.randomUUID().toString();
@@ -57,6 +59,7 @@ public class AdminAccountDao {
         }));
     }
 
+    /** สร้างโปรไฟล์ users แบบยังไม่ active หรือตรวจว่าโปรไฟล์เดิมตรงกับที่จองไว้ */
     void prepare(PendingAccount pending) {
         var user = firestore.collection("users").document(pending.uid());
         AdminFirestore.await(firestore.runTransaction(transaction -> {
@@ -81,6 +84,7 @@ public class AdminAccountDao {
         }));
     }
 
+    /** เปิดใช้งานบัญชี (active=true) และเปลี่ยนสถานะการจองเป็น ACTIVE ใน transaction */
     UserProfile activate(PendingAccount pending) {
         var user = firestore.collection("users").document(pending.uid());
         var index = firestore.collection("usernames").document(pending.username());
@@ -98,11 +102,13 @@ public class AdminAccountDao {
         }));
     }
 
+    /** อ่านโปรไฟล์ผู้ใช้ตาม uid ถ้าไม่พบหรือกำลัง provisioning จะโยน exception */
     UserProfile get(String uid) {
         var document = AdminFirestore.await(firestore.collection("users").document(uid).get());
         return managedProfile(document);
     }
 
+    /** แก้ role, memberId, active ของบัญชีใน transaction และกัน ADMIN active คนสุดท้ายถูกลดสิทธิ์ */
     UserProfile patch(String uid, AdminRequests.AccountPatch patch) {
         var reference = firestore.collection("users").document(uid);
         return AdminFirestore.await(firestore.runTransaction(transaction -> {
@@ -122,6 +128,7 @@ public class AdminAccountDao {
         }));
     }
 
+    /** เช็กว่าโปรไฟล์เป็น ADMIN ที่ยัง active */
     private static boolean isActiveAdmin(UserProfile profile) { return profile.active() && profile.role() == UserRole.ADMIN; }
 
     /**
@@ -134,6 +141,7 @@ public class AdminAccountDao {
         if (admins.getDocuments().stream().noneMatch(admin -> !admin.getId().equals(changingUid))) throw new ConflictException();
     }
 
+    /** ตรวจว่าการจองชื่อผู้ใช้ตรงกับบัญชีที่รอสร้าง แล้วคืน state (PROVISIONING หรือ ACTIVE) */
     private String requireReservation(Transaction transaction, PendingAccount pending) throws Exception {
         var document = transaction.get(firestore.collection("usernames").document(pending.username())).get();
         if (!document.exists() || !pending.uid().equals(document.get("uid"))
@@ -146,12 +154,14 @@ public class AdminAccountDao {
         return text;
     }
 
+    /** ตรวจว่า member ที่อ้างถึงมีอยู่จริง (ข้ามถ้า memberId เป็น null) */
     private void requireMember(Transaction transaction, String memberId) throws Exception {
         if (memberId == null) return;
         var document = transaction.get(firestore.collection("members").document(memberId)).get();
         if (!document.exists()) throw new InvalidRequestException();
     }
 
+    /** สร้าง Map ข้อมูลพื้นฐาน (uid, username, role, memberId) สำหรับบันทึกลง Firestore */
     private static Map<String, Object> metadata(PendingAccount pending) {
         var result = new HashMap<String, Object>();
         result.put("uid", pending.uid());
@@ -161,12 +171,14 @@ public class AdminAccountDao {
         return result;
     }
 
+    /** แปลงเอกสารเป็น UserProfile โดยโยน exception ถ้าไม่พบหรือยัง provisioning อยู่ */
     private static UserProfile managedProfile(DocumentSnapshot document) {
         if (!document.exists()) throw new ResourceNotFoundException();
         if (Boolean.TRUE.equals(document.get("provisioning"))) throw new ConflictException();
         return profile(document);
     }
 
+    /** ตรวจว่าโปรไฟล์ที่เก็บไว้ตรงกับบัญชีที่รอสร้าง ถ้าไม่ตรงโยน Conflict */
     private static void requireMatchingProfile(DocumentSnapshot document, PendingAccount pending) {
         UserProfile stored = profile(document);
         if (!stored.uid().equals(pending.uid()) || !stored.username().equals(pending.username())
@@ -174,6 +186,7 @@ public class AdminAccountDao {
             throw new ConflictException();
     }
 
+    /** แปลงเอกสาร Firestore เป็น UserProfile พร้อมตรวจข้อมูล ถ้าผิดปกติโยน DataUnavailable */
     private static UserProfile profile(DocumentSnapshot document) {
         var data = document.getData();
         if (data == null || !document.getId().equals(data.get("uid"))

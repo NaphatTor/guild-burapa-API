@@ -11,8 +11,10 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 final class AdminFirestore {
+    /** ป้องกันการสร้าง instance เพราะเป็น utility class */
     private AdminFirestore() {}
 
+    /** รอผลของ ApiFuture ไม่เกิน 15 วินาที และแปลง error เป็น exception ของระบบ */
     static <T> T await(ApiFuture<T> operation) {
         try { return operation.get(15, TimeUnit.SECONDS); }
         catch (InterruptedException exception) {

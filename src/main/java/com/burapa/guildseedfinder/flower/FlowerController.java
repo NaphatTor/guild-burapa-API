@@ -18,11 +18,14 @@ import java.util.List;
 public class FlowerController {
     private final FlowerService flowers;
 
+    /** สร้าง controller โดยรับ FlowerService เข้ามาใช้ */
     public FlowerController(FlowerService flowers) { this.flowers = flowers; }
 
+    /** ดึงรายการดอกไม้ที่ active ทั้งหมด */
     @GetMapping
     public List<FlowerSummary> list() { return flowers.listActive(); }
 
+    /** สร้างดอกไม้ใหม่ ถ้าชื่อซ้ำและเป็น ADMIN จะเปิดใช้ดอกไม้ที่ถูกปิดไว้อีกครั้ง */
     @PostMapping
     public ResponseEntity<FlowerSummary> create(@RequestBody CreateFlowerRequest request, Principal principal) {
         try {
@@ -36,6 +39,7 @@ public class FlowerController {
         }
     }
 
+    /** เช็คว่าผู้ใช้มี role ADMIN หรือไม่ */
     private static boolean isAdmin(Principal principal) {
         return principal instanceof Authentication authentication
                 && authentication.getAuthorities().stream().anyMatch(grant -> "ROLE_ADMIN".equals(grant.getAuthority()));

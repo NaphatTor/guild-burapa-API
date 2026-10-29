@@ -18,6 +18,7 @@ public final class ProductionMigrationCli {
     private static final Gson JSON = new GsonBuilder().setPrettyPrinting().serializeNulls().create();
     record Options(String project, String database, Path input, String sha256, Path report, Path backup, boolean apply) {}
 
+    /** จุดเริ่มต้นของ CLI production ถ้าพังพิมพ์ข้อความทั่วไป ไม่เปิดเผยรายละเอียด แล้วจบด้วย exit code 2 */
     public static void main(String[] args) {
         try {
             execute(parse(args, System.getenv()));
@@ -28,6 +29,7 @@ public final class ProductionMigrationCli {
         }
     }
 
+    /** ตรวจ argument กับ environment (ต้องระบุโปรเจกต์ ไฟล์ input hash ตรงกัน ห้ามมี Emulator) คืน Options */
     static Options parse(String[] args, Map<String, String> env) throws Exception {
         var values = new HashMap<String, String>(); boolean apply = false;
         for (int i = 0; i < args.length; i++) {
@@ -51,6 +53,7 @@ public final class ProductionMigrationCli {
         return new Options(MigrationStore.PROJECT, "(default)", input, hash, report, backup, apply);
     }
 
+    /** ตรวจว่า path ผลลัพธ์เป็นไฟล์ใหม่ใน migration-private และอยู่นอก Git checkout */
     static Path privateOutput(Path path) throws Exception {
         path = path.toAbsolutePath().normalize();
         if (Files.exists(path)) throw new IllegalArgumentException("NEW_OUTPUT_REQUIRED");
@@ -66,6 +69,7 @@ public final class ProductionMigrationCli {
         return path;
     }
 
+    /** อ่านไฟล์ starter เป็นแผน ต้องไม่มี error/warning/ซ้ำ และมี 13 สมาชิก 65 ดอกไม้ 79 seed พอดี */
     static MigrationPlan readStarter(Options options) throws Exception {
         var reader = new JsonReader(new StringReader(Files.readString(options.input())));
         reader.setStrictness(Strictness.STRICT);
@@ -79,6 +83,7 @@ public final class ProductionMigrationCli {
         return plan;
     }
 
+    /** รัน production: ตรวจแผนกับ Firestore เขียนรายงาน ถ้า --apply จะสำรองข้อมูลก่อนแล้วเขียนแผน */
     private static void execute(Options options) throws Exception {
         var plan = readStarter(options);
         // ADC is loaded by Google's SDK only. No credential parsing, serialization or printing here.
@@ -125,10 +130,12 @@ public final class ProductionMigrationCli {
         }
     }
 
+    /** เขียน JSON ลงไฟล์ใหม่ (สร้างโฟลเดอร์ให้ ถ้ามีไฟล์อยู่แล้วจะล้มเหลว) */
     private static void writeNew(Path path, JsonElement value) throws Exception {
         Files.createDirectories(path.getParent());
         Files.writeString(path, JSON.toJson(value), StandardOpenOption.CREATE_NEW);
     }
+    /** สำรองเอกสารของ collection รวม subcollection ลง array (เกิน 5000 รายการโยน error) */
     private static void snapshotCollection(CollectionReference collection, JsonArray result) throws Exception {
         for (var reference : collection.listDocuments()) {
             if (result.size() >= 5000) throw new IllegalStateException("BACKUP_REVIEW_SIZE_LIMIT");
@@ -140,6 +147,7 @@ public final class ProductionMigrationCli {
             for (var child : reference.listCollections()) snapshotCollection(child, result);
         }
     }
+    /** แปลงค่าจาก Firestore เป็น JSON สำหรับสำรอง รองรับ Timestamp, reference, GeoPoint, Blob */
     static JsonElement backupValue(Object value) {
         if (value == null) return JsonNull.INSTANCE;
         if (value instanceof String text) return new JsonPrimitive(text);

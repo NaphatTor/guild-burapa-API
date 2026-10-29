@@ -18,6 +18,7 @@ import java.util.Date;
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties(FirebaseProperties.class)
 public class FirebaseConfiguration {
+    /** สร้าง FirebaseApp ตามโหมด emulator หรือโหมดจริง (ADC) หลังตรวจ environment */
     @Bean(destroyMethod = "delete")
     FirebaseApp firebaseApp(FirebaseProperties properties) {
         String authHost = System.getenv("FIREBASE_AUTH_EMULATOR_HOST");
@@ -38,6 +39,7 @@ public class FirebaseConfiguration {
         return FirebaseApp.initializeApp(options.build(), "guild-seed-finder-backend");
     }
 
+    /** ตรวจว่าโหมด emulator ตรงกับตัวแปร environment ถ้าไม่ตรงโยน IllegalStateException */
     static void validateMode(boolean emulator, String authHost, String firestoreHost) {
         if (emulator) {
             if (!isLoopbackHost(authHost) || !isLoopbackHost(firestoreHost)) {
@@ -49,21 +51,25 @@ public class FirebaseConfiguration {
         }
     }
 
+    /** เช็กว่า host เป็น localhost หรือ 127.0.0.1 พร้อม port ที่ถูกต้อง */
     private static boolean isLoopbackHost(String host) {
         if (host == null || !host.matches("(127\\.0\\.0\\.1|localhost):[0-9]{1,5}")) return false;
         int port = Integer.parseInt(host.substring(host.lastIndexOf(':') + 1));
         return port > 0 && port <= 65535;
     }
 
+    /** เช็กว่าข้อความไม่เป็น null และไม่ว่าง */
     private static boolean hasText(String value) {
         return value != null && !value.isBlank();
     }
 
+    /** สร้าง FirebaseAuth จาก FirebaseApp */
     @Bean
     FirebaseAuth firebaseAuth(FirebaseApp firebaseApp) {
         return FirebaseAuth.getInstance(firebaseApp);
     }
 
+    /** สร้าง Firestore ใช้ emulator ถ้าเปิดโหมด emulator ไม่เช่นนั้นใช้ของ Firebase จริง */
     @Bean(destroyMethod = "close")
     Firestore firestore(FirebaseApp firebaseApp, FirebaseProperties properties) {
         if (properties.emulator()) {

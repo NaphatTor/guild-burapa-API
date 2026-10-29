@@ -23,43 +23,52 @@ public class ApiExceptionHandler {
     private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
     private final ApiErrorWriter errors;
 
+    /** รับ ApiErrorWriter สำหรับเขียน response ข้อผิดพลาด */
     public ApiExceptionHandler(ApiErrorWriter errors) { this.errors = errors; }
 
+    /** ตอบ 503 เมื่อข้อมูลจาก Firestore ใช้ไม่ได้ */
     @ExceptionHandler(DataUnavailableException.class)
     public void dataUnavailable(HttpServletResponse response) throws IOException {
         errors.write(response, 503, ApiErrorCode.DATA_UNAVAILABLE);
     }
 
+    /** ตอบ 400 เมื่อคำขอไม่ถูกต้อง */
     @ExceptionHandler(InvalidRequestException.class)
     public void invalidRequest(HttpServletResponse response) throws IOException {
         errors.write(response, 400, ApiErrorCode.INVALID_REQUEST);
     }
 
+    /** ตอบ 400 เมื่ออ่าน JSON ของคำขอไม่ได้ */
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public void malformedJson(HttpServletResponse response) throws IOException {
         errors.write(response, 400, ApiErrorCode.INVALID_REQUEST);
     }
 
+    /** ตอบ 409 เมื่อข้อมูลซ้ำหรือถูกเปลี่ยนไปแล้ว */
     @ExceptionHandler(ConflictException.class)
     public void conflict(HttpServletResponse response) throws IOException {
         errors.write(response, 409, ApiErrorCode.CONFLICT);
     }
 
+    /** ตอบ 404 เมื่อไม่พบ resource */
     @ExceptionHandler({ResourceNotFoundException.class, NoResourceFoundException.class})
     public void notFound(HttpServletResponse response) throws IOException {
         errors.write(response, 404, ApiErrorCode.NOT_FOUND);
     }
 
+    /** ตอบ 400 เมื่อ parameter ผิดชนิดหรือขาดหายไป */
     @ExceptionHandler({MethodArgumentTypeMismatchException.class, MissingServletRequestParameterException.class})
     public void badParameter(HttpServletResponse response) throws IOException {
         errors.write(response, 400, ApiErrorCode.INVALID_REQUEST);
     }
 
+    /** ตอบ 405 เมื่อใช้ HTTP method ที่ไม่รองรับ */
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
     public void methodNotAllowed(HttpServletResponse response) throws IOException {
         errors.write(response, 405, ApiErrorCode.METHOD_NOT_ALLOWED);
     }
 
+    /** ตอบ 415 เมื่อ content type ไม่รองรับ */
     @ExceptionHandler({HttpMediaTypeNotSupportedException.class, HttpMediaTypeNotAcceptableException.class})
     public void unsupportedMedia(HttpServletResponse response) throws IOException {
         errors.write(response, 415, ApiErrorCode.UNSUPPORTED_MEDIA_TYPE);
@@ -71,12 +80,14 @@ public class ApiExceptionHandler {
         errors.write(response, 403, ApiErrorCode.ACCESS_DENIED);
     }
 
+    /** ตอบ 401 พร้อม header WWW-Authenticate: Bearer เมื่อยังไม่ยืนยันตัวตน */
     @ExceptionHandler(AuthenticationException.class)
     public void authenticationRequired(HttpServletResponse response) throws IOException {
         response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Bearer");
         errors.write(response, 401, ApiErrorCode.AUTHENTICATION_REQUIRED);
     }
 
+    /** ตอบ 500 สำหรับ error ที่ไม่คาดคิด และ log เฉพาะชื่อชนิดของ exception */
     @ExceptionHandler(Exception.class)
     public void unexpected(Exception exception, HttpServletResponse response) throws IOException {
         // Log only the type: messages may carry document contents or tokens. Never echo any detail to the client.

@@ -7,8 +7,10 @@ import org.springframework.stereotype.Service;
 public class FirestoreUserProfileResolver implements UserProfileResolver {
     private final UserDao users;
 
+    /** รับ UserDao สำหรับค้นโปรไฟล์ */
     public FirestoreUserProfileResolver(UserDao users) { this.users = users; }
 
+    /** หาโปรไฟล์ตาม uid ถ้าไม่พบหรือไม่ active โยน AccessDeniedException */
     @Override
     public UserProfile requireActive(String uid) {
         var profile = users.findByUid(uid).orElseThrow(() -> new AccessDeniedException("User profile is missing or invalid."));

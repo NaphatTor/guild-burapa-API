@@ -28,12 +28,14 @@ public class FirebaseBearerTokenFilter extends OncePerRequestFilter {
     private final UserProfileResolver profiles;
     private final ApiErrorWriter errors;
 
+    /** รับ verifier, ตัวหาโปรไฟล์ และตัวเขียน error */
     public FirebaseBearerTokenFilter(IdTokenVerifier verifier, UserProfileResolver profiles, ApiErrorWriter errors) {
         this.verifier = verifier;
         this.profiles = profiles;
         this.errors = errors;
     }
 
+    /** อ่าน Bearer token ตรวจ แล้วตั้งผู้ใช้ใน SecurityContext ถ้าผิดตอบ 401, 403 หรือ 503 */
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {

@@ -17,14 +17,18 @@ public class MemberController {
     private final MemberService members;
     private final SeedService seeds;
 
+    /** สร้าง controller โดยรับ MemberService และ SeedService เข้ามาใช้ */
     public MemberController(MemberService members, SeedService seeds) { this.members = members; this.seeds = seeds; }
 
+    /** ดึงรายชื่อสมาชิกที่ active */
     @GetMapping
     public List<MemberSummary> list() { return members.listActive(); }
 
+    /** ดึงเมล็ดพันธุ์ที่สมาชิกคนนี้มี */
     @GetMapping("/{memberId}/seeds")
     public SeedInventory seeds(@PathVariable String memberId) { return seeds.load(memberId); }
 
+    /** บันทึกรายการเมล็ดพันธุ์ของสมาชิก โดยใช้ผู้ใช้ที่ล็อกอินอยู่ตรวจสิทธิ์ */
     @PutMapping("/{memberId}/seeds")
     public SeedInventory saveSeeds(@PathVariable String memberId, @RequestBody SaveSeedsRequest request,
                                    Authentication authentication) {

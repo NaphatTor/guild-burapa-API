@@ -15,8 +15,10 @@ import java.util.UUID;
 public class AdminMemberDao {
     private final Firestore firestore;
 
+    /** รับ Firestore มาใช้อ่านและเขียนข้อมูลสมาชิก */
     public AdminMemberDao(Firestore firestore) { this.firestore = firestore; }
 
+    /** สร้างเอกสารสมาชิกใหม่ด้วย id แบบสุ่ม โดยตั้ง seedVersion เป็น 0 */
     MemberSummary create(AdminRequests.MemberCreate request) {
         String memberId = UUID.randomUUID().toString();
         var values = new HashMap<String, Object>();
@@ -30,6 +32,7 @@ public class AdminMemberDao {
         return new MemberSummary(memberId, request.gameName(), request.nickname(), request.active(), 0);
     }
 
+    /** แก้ชื่อเกม ชื่อเล่น และสถานะ active ของสมาชิกใน transaction โดยไม่แตะ seedVersion */
     MemberSummary patch(String memberId, AdminRequests.MemberPatch request) {
         var reference = firestore.collection("members").document(memberId);
         return AdminFirestore.await(firestore.runTransaction(transaction -> {
@@ -49,6 +52,7 @@ public class AdminMemberDao {
         }));
     }
 
+    /** แปลงเอกสาร Firestore เป็น MemberSummary พร้อมตรวจข้อมูล ถ้าผิดปกติโยน DataUnavailable */
     private static MemberSummary summary(DocumentSnapshot document) {
         if (!document.exists()) throw new ResourceNotFoundException();
         var data = document.getData();

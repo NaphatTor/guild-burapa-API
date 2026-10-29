@@ -2,6 +2,7 @@ package com.burapa.guildseedfinder.performance;
 
 /** Picks which cumulative total is "latest". Totals are snapshots, so the newer date wins and nothing is summed. */
 final class DonationLatest {
+    /** ซ่อน constructor เพราะเป็นคลาส utility ไม่ให้สร้าง instance */
     private DonationLatest() {}
 
     /** Returns the record that should be shown as latest after {@code incoming} is stored. */

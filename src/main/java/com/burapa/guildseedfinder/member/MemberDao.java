@@ -14,8 +14,10 @@ import java.util.concurrent.TimeoutException;
 public class MemberDao {
     private final Firestore firestore;
 
+    /** สร้าง DAO โดยรับ Firestore เข้ามาใช้ */
     public MemberDao(Firestore firestore) { this.firestore = firestore; }
 
+    /** อ่านสมาชิกที่ active จาก Firestore (timeout 5 วินาที) ถ้าล้มเหลวจะโยน DataUnavailableException */
     public List<MemberSummary> listActive() {
         try {
             return firestore.collection("members").whereEqualTo("active", true).get().get(5, TimeUnit.SECONDS)
@@ -28,6 +30,7 @@ public class MemberDao {
         }
     }
 
+    /** แปลงเอกสาร Firestore เป็น MemberSummary และตรวจความถูกต้องของข้อมูลแต่ละ field */
     private static MemberSummary map(DocumentSnapshot document) {
         var data = document.getData();
         if (data == null || !(data.get("gameName") instanceof String gameName)

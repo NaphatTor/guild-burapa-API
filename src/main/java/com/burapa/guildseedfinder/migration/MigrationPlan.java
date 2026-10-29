@@ -21,7 +21,9 @@ public final class MigrationPlan {
     private final Map<String, String> mappings;
     private final Set<String> seedSources = new HashSet<>();
 
+    /** สร้างแผนว่างพร้อมเก็บ mapping ชื่อสมาชิกเป็น memberId (เรียกผ่าน parse) */
     private MigrationPlan(Map<String, String> mappings) { this.mappings = mappings; }
+    /** อ่านเอกสาร export เป็นแผน แล้วตรวจ mapping ที่ไม่รู้จัก memberId ซ้ำ และ seed เกิน 400 */
     public static MigrationPlan parse(List<JsonObject> documents, Map<String, String> mappings) {
         var plan = new MigrationPlan(mappings);
         for (int i = 0; i < documents.size(); i++) plan.readMembers(documents.get(i), "input[" + i + "]");
@@ -32,25 +34,35 @@ public final class MigrationPlan {
         for (var entry : plan.seeds.entrySet()) if (entry.getValue().size() > 400) plan.error("TOO_MANY_SEEDS", "memberSeeds");
         return plan;
     }
+    /** นับ issue ระดับ ERROR */
     public long errors() { return issues.stream().filter(issue -> issue.severity().equals("ERROR")).count(); }
+    /** นับ issue ระดับ WARNING */
     public long warnings() { return issues.stream().filter(issue -> issue.severity().equals("WARNING")).count(); }
+    /** นับจำนวน seed ทั้งหมดของทุกสมาชิก */
     public int seedCount() { return seeds.values().stream().mapToInt(Set::size).sum(); }
+    /** บันทึก issue ระดับ ERROR ถ้ายังไม่มี issue เดียวกัน */
     public void error(String code, String location) { var issue = new Issue("ERROR", code, location); if (!issues.contains(issue)) issues.add(issue); }
+    /** บันทึก issue ระดับ WARNING ถ้ายังไม่มี issue เดียวกัน */
     public void warn(String code, String location) { var issue = new Issue("WARNING", code, location); if (!issues.contains(issue)) issues.add(issue); }
+    /** นับรายการซ้ำตามชนิดและบันทึก warning DUPLICATE_ ของชนิดนั้น */
     private void duplicate(String kind, String location) { duplicates.merge(kind, 1, Integer::sum); warn("DUPLICATE_" + kind.toUpperCase(Locale.ROOT), location); }
+    /** ตรวจว่า object มีเฉพาะ field ที่อนุญาต ถ้าไม่ใช่บันทึก error UNKNOWN_FIELDS */
     private void fields(JsonObject object, Set<String> allowed, String path) {
         if (!allowed.containsAll(object.keySet())) error("UNKNOWN_FIELDS", path);
     }
+    /** ดึง field ที่ต้องเป็น array ถ้าไม่ใช่บันทึก error แล้วคืน array ว่าง */
     private JsonArray array(JsonObject object, String name, String path) {
         if (!object.has(name) || !object.get(name).isJsonArray()) { error("EXPECTED_ARRAY", path + "/" + name); return new JsonArray(); }
         return object.getAsJsonArray(name);
     }
+    /** ดึง field ที่ต้องเป็น string (nullable ยอมให้เป็น null) ผิดชนิดบันทึก error คืน null */
     private String string(JsonObject object, String name, String path, boolean nullable) {
         JsonElement value = object.get(name);
         if (nullable && (value == null || value.isJsonNull())) return null;
         if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) { error("EXPECTED_STRING", path + "/" + name); return null; }
         return value.getAsString();
     }
+    /** ดึง gameName จัดรูป (NFC ตัดช่องว่าง) ต้องไม่ว่างและไม่เกิน 100 ตัวอักษร ไม่ผ่านคืน null */
     private String gameName(JsonObject object, String path) {
         String value = string(object, "gameName", path, false);
         if (value == null) return null;
@@ -58,8 +70,11 @@ public final class MigrationPlan {
         if (value.isBlank() || value.length() > 100) { error("INVALID_GAME_NAME", path); return null; }
         return value;
     }
+    /** ตรวจว่า id ใช้ได้ (ตัวอักษร ตัวเลข . _ - ยาวไม่เกิน 1500 และไม่ใช่ . หรือ ..) */
     public static boolean validId(String id) { return id != null && id.matches("[A-Za-z0-9._-]{1,1500}") && !id.equals(".") && !id.equals(".."); }
+    /** สร้าง memberId คงที่จากชื่อในเกม ในรูป legacy- ตามด้วย id ของชื่อ */
     public static String stableMemberId(String exactGameName) { return "legacy-" + FlowerName.id(exactGameName); }
+    /** อ่านสมาชิกจากเอกสาร ตรวจ schema และ field จัดการสมาชิกซ้ำ รายงานปัญหา identity */
     private void readMembers(JsonObject document, String path) {
         fields(document, Set.of("schemaVersion", "exportedAt", "sources", "warnings", "members", "flowers", "memberSeeds"), path);
         var version = document.get("schemaVersion");
@@ -92,6 +107,7 @@ public final class MigrationPlan {
             seeds.putIfAbsent(name, new LinkedHashSet<>());
         }
     }
+    /** ตรวจชื่อดอกไม้ เพิ่มเข้าแคตตาล็อกถ้ายังไม่มี คืน flowerId (ผิดรูปแบบคืน null) */
     private String flower(JsonElement value, String path, boolean fromSeeds) {
         if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) { error("EXPECTED_FLOWER_NAME", path); return null; }
         String raw = value.getAsString(), normalized;
@@ -102,6 +118,7 @@ public final class MigrationPlan {
         else { flowers.put(id, new Flower(id, clean, normalized)); if (fromSeeds) warn("SEED_FLOWER_ADDED_TO_CATALOG", path); }
         return id;
     }
+    /** อ่านดอกไม้และ seed ของสมาชิกแต่ละคน รวมเป็นชุด รายงานเจ้าของที่ไม่รู้จักหรือชุดไม่ตรงกัน */
     private void readFlowersAndSeeds(JsonObject document, String path) {
         int index = 0;
         for (var name : array(document, "flowers", path)) flower(name, path + "/flowers[" + index++ + "]", false);

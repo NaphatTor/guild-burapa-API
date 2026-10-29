@@ -10,11 +10,13 @@ public class AdminAccountService {
     private final AdminAccountDao accounts;
     private final FirebaseAccountClient firebase;
 
+    /** รับ DAO และ client ของ Firebase ที่ใช้จัดการบัญชี */
     public AdminAccountService(AdminAccountDao accounts, FirebaseAccountClient firebase) {
         this.accounts = accounts;
         this.firebase = firebase;
     }
 
+    /** สร้างบัญชีใหม่ (เฉพาะ ADMIN): จองชื่อ สร้างผู้ใช้ใน Firebase เตรียมโปรไฟล์ แล้วเปิดใช้งาน */
     public UserProfile create(UserProfile actor, Map<String, Object> body) {
         AdminAccess.require(actor);
         var request = AdminRequests.accountCreate(body);
@@ -25,11 +27,13 @@ public class AdminAccountService {
         return accounts.activate(pending);
     }
 
+    /** แก้ไขข้อมูลบัญชีตาม uid (เฉพาะ ADMIN) */
     public UserProfile patch(UserProfile actor, String uid, Map<String, Object> body) {
         AdminAccess.require(actor);
         return accounts.patch(AdminRequests.uid(uid), AdminRequests.accountPatch(body));
     }
 
+    /** ตั้งรหัสผ่านใหม่ให้บัญชีที่ระบบนี้ดูแลอยู่ (เฉพาะ ADMIN) */
     public void resetPassword(UserProfile actor, String uid, Map<String, Object> body) {
         AdminAccess.require(actor);
         String validatedUid = AdminRequests.uid(uid);

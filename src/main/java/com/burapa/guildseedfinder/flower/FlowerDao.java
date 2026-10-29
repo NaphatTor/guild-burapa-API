@@ -18,8 +18,10 @@ import java.util.concurrent.TimeoutException;
 public class FlowerDao {
     private final Firestore firestore;
 
+    /** สร้าง DAO โดยรับ Firestore เข้ามาใช้ */
     public FlowerDao(Firestore firestore) { this.firestore = firestore; }
 
+    /** อ่านดอกไม้ที่ active จาก Firestore (timeout 5 วินาที) ถ้าล้มเหลวจะโยน DataUnavailableException */
     public List<FlowerSummary> listActive() {
         try {
             return firestore.collection("flowers").whereEqualTo("active", true).get().get(5, TimeUnit.SECONDS)
@@ -32,6 +34,7 @@ public class FlowerDao {
         }
     }
 
+    /** สร้างเอกสารดอกไม้ใหม่ใน transaction ถ้ามี id นี้อยู่แล้วจะโยน ConflictException */
     public FlowerSummary create(String name, String normalizedName, String flowerId, String createdByUid) {
         var reference = firestore.collection("flowers").document(flowerId);
         try {
@@ -76,6 +79,7 @@ public class FlowerDao {
         }
     }
 
+    /** แปลงเอกสาร Firestore เป็น FlowerSummary และตรวจข้อมูลว่าครบและ active */
     private static FlowerSummary map(DocumentSnapshot document) {
         var data = document.getData();
         if (data == null || !(data.get("name") instanceof String name) || name.isBlank()

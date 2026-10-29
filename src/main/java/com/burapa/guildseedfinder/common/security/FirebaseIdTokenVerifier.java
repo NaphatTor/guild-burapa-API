@@ -10,8 +10,10 @@ import org.springframework.stereotype.Component;
 public class FirebaseIdTokenVerifier implements IdTokenVerifier {
     private final FirebaseAuth firebaseAuth;
 
+    /** รับ FirebaseAuth ที่ใช้ตรวจ token */
     public FirebaseIdTokenVerifier(FirebaseAuth firebaseAuth) { this.firebaseAuth = firebaseAuth; }
 
+    /** ตรวจ ID token แล้วคืน uid ถ้า token ไม่ถูกต้องโยน BadCredentials เหตุอื่นโยน DataUnavailable */
     @Override
     public String verifyUid(String token) {
         try {

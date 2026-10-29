@@ -11,8 +11,10 @@ import java.util.concurrent.TimeoutException;
 public class FirestoreProbe {
     private final Firestore firestore;
 
+    /** รับ Firestore ที่ใช้ตรวจการเชื่อมต่อ */
     public FirestoreProbe(Firestore firestore) { this.firestore = firestore; }
 
+    /** ลองอ่านเอกสารคงที่ภายใน 5 วินาที คืน true ถ้าเชื่อมต่อได้ */
     public boolean isReady() {
         // Read one fixed document; it need not exist. No data is created or returned.
         var pending = firestore.document("_health/connectivity").get();

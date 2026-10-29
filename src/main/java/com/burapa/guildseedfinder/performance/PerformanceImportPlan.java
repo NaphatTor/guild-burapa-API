@@ -43,10 +43,14 @@ public final class PerformanceImportPlan {
     /** Explicit, human-confirmed inputs. A null memberId means "do not import this sheet name". */
     public record Mapping(Map<String, String> members, Map<String, String> donationColumns) {}
 
+    /** นับจำนวน issue ที่มีระดับเป็น error */
     public int errors() { return (int) issues.stream().filter(issue -> issue.severity().equals("error")).count(); }
+    /** นับจำนวนรายการคะแนนทั้งหมดในแผน */
     public int scoreCount() { return scores.values().stream().mapToInt(List::size).sum(); }
+    /** นับจำนวน snapshot ยอดบริจาคทั้งหมดในแผน */
     public int donationCount() { return donations.values().stream().mapToInt(List::size).sum(); }
 
+    /** อ่าน CSV Master และ CSV บริจาค (ถ้ามี) ตาม mapping แล้วสร้างแผน import พร้อมรายการ issue */
     public static PerformanceImportPlan parse(String masterCsv, String donationCsv, Mapping mapping) {
         var plan = new PerformanceImportPlan();
         var members = new LinkedHashMap<String, String>();
@@ -69,6 +73,7 @@ public final class PerformanceImportPlan {
         return plan;
     }
 
+    /** อ่านตาราง Master: เกณฑ์ขั้นต่ำ รอบและวันที่ คะแนนรายคน และยอดบริจาคในคอลัมน์ของ Master */
     private void readMaster(List<List<String>> rows, Map<String, String> members, Map<String, String> donationColumns) {
         int headerIndex = headerRow(rows);
         if (headerIndex < 0) { error("MASTER_HEADER_NOT_FOUND", "Master"); return; }
@@ -127,6 +132,7 @@ public final class PerformanceImportPlan {
         }
     }
 
+    /** อ่านตารางบริจาค: จับคู่ชื่อกับ Master แล้วเก็บยอดบริจาคแต่ละคอลัมน์ ชื่อที่ไม่อยู่ใน Master แค่เตือน */
     private void readDonations(List<List<String>> rows, Map<String, String> members, Map<String, String> donationColumns) {
         int headerIndex = headerRow(rows);
         if (headerIndex < 0) { error("DONATION_HEADER_NOT_FOUND", "บริจาค"); return; }
@@ -160,6 +166,7 @@ public final class PerformanceImportPlan {
         return memberId;
     }
 
+    /** หาคอลัมน์บริจาคและวันที่ตาม mapping ถ้าคอลัมน์บริจาคไม่ถูกระบุไว้จะรายงาน error */
     private Map<Integer, String> donationColumnIndexes(List<String> header, Map<String, String> donationColumns) {
         var result = new LinkedHashMap<Integer, String>();
         for (int c = 0; c < header.size(); c++) {
@@ -171,6 +178,7 @@ public final class PerformanceImportPlan {
         return result;
     }
 
+    /** อ่านยอดบริจาคของสมาชิกหนึ่งแถว ข้ามช่องว่าง ช่องที่อ่านไม่ได้เป็น error วันเดียวกันยอดต่างกันเป็น error */
     private void addDonations(String memberId, String name, List<String> row, Map<Integer, String> columns) {
         for (var entry : columns.entrySet()) {
             String cell = entry.getKey() < row.size() ? normalize(row.get(entry.getKey())).replace(",", "") : "";
@@ -188,6 +196,7 @@ public final class PerformanceImportPlan {
 
     private static final PerformanceRequests.ScoreWrite INVALID = new PerformanceRequests.ScoreWrite("", null, null);
 
+    /** แปลงช่องคะแนนเป็น ScoreWrite (ว่าง=null, ขีด=ABSENT, ไม่มีคะแนน=NO_SCORE, ตัวเลข=SCORE, อื่นๆ=INVALID) */
     static PerformanceRequests.ScoreWrite scoreCell(String memberId, String cell) {
         if (cell.isEmpty()) return null; // not recorded
         if (cell.equals("-") || cell.equals("–")) return new PerformanceRequests.ScoreWrite(memberId, ScoreKind.ABSENT, null);
@@ -210,19 +219,23 @@ public final class PerformanceImportPlan {
         try { return PerformanceRequests.date(iso); } catch (InvalidRequestException exception) { return null; }
     }
 
+    /** หาเลขแถวหัวตารางที่มีหัวคอลัมน์ชื่อสมาชิก ถ้าไม่พบคืน -1 */
     private static int headerRow(List<List<String>> rows) {
         for (int r = 0; r < rows.size(); r++) if (rows.get(r).contains(NAME_HEADER)) return r;
         return -1;
     }
 
+    /** จัดข้อความให้เป็นรูปมาตรฐาน (NFC ยุบช่องว่าง ตัดหัวท้าย) null เป็นข้อความว่าง */
     static String normalize(String value) {
         return value == null ? "" : Normalizer.normalize(value, Normalizer.Form.NFC).replaceAll("\\s+", " ").trim();
     }
 
+    /** บันทึก issue ระดับ error ถ้ายังไม่มี issue เดียวกัน */
     private void error(String code, String where) {
         var issue = new Issue("error", code, where);
         if (!issues.contains(issue)) issues.add(issue);
     }
+    /** บันทึก issue ระดับ warning ถ้ายังไม่มี issue เดียวกัน */
     private void warn(String code, String where) {
         var issue = new Issue("warning", code, where);
         if (!issues.contains(issue)) issues.add(issue);
@@ -230,7 +243,9 @@ public final class PerformanceImportPlan {
 
     /** Minimal RFC 4180 reader: quoted fields, doubled quotes, and line breaks inside quotes. Cells are normalized. */
     static final class Csv {
+        /** ซ่อน constructor เพราะเป็นคลาส utility ไม่ให้สร้าง instance */
         private Csv() {}
+        /** แยกข้อความ CSV เป็นแถวและช่อง รองรับเครื่องหมายคำพูดและ BOM นำหน้า */
         static List<List<String>> parse(String text) {
             var rows = new ArrayList<List<String>>();
             var row = new ArrayList<String>();

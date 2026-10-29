@@ -25,12 +25,14 @@ import java.util.List;
 
 @Configuration(proxyBeanMethods = false)
 public class SecurityConfiguration {
+    /** AuthenticationManager ที่ปฏิเสธทุกคำขอ เพื่อไม่ให้ Boot สร้างบัญชีเริ่มต้น */
     @Bean
     AuthenticationManager authenticationManager() {
         // Prevent Boot from creating an unused default username/password account.
         return authentication -> { throw new BadCredentialsException("Only Firebase Bearer authentication is supported."); };
     }
 
+    /** กำหนด security: stateless, สิทธิ์ตามเส้นทาง, ข้อความ 401/403 และใส่ filter ตรวจ Bearer token */
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, FirebaseBearerTokenFilter filter, ApiErrorWriter errors) throws Exception {
         return http.cors(Customizer.withDefaults())
@@ -58,6 +60,7 @@ public class SecurityConfiguration {
                 .addFilterBefore(filter, UsernamePasswordAuthenticationFilter.class).build();
     }
 
+    /** ปิดการลงทะเบียน filter ซ้ำใน servlet เพื่อให้รันครั้งเดียวใน SecurityFilterChain */
     @Bean
     FilterRegistrationBean<FirebaseBearerTokenFilter> disableServletFilterRegistration(FirebaseBearerTokenFilter filter) {
         var registration = new FilterRegistrationBean<>(filter);
@@ -65,6 +68,7 @@ public class SecurityConfiguration {
         return registration;
     }
 
+    /** ตั้งค่า CORS ตาม origin ที่กำหนดชัดเจน ห้ามใช้ wildcard */
     @Bean
     UrlBasedCorsConfigurationSource corsConfigurationSource(@Value("${app.cors.allowed-origins}") String origins) {
         var configuration = new CorsConfiguration();

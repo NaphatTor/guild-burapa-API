@@ -14,19 +14,24 @@ import java.util.List;
 public class PerformanceController {
     private final PerformanceService service;
 
+    /** รับ PerformanceService มาใช้งาน (dependency injection) */
     public PerformanceController(PerformanceService service) { this.service = service; }
 
+    /** ดูภาพรวมผลงานสมาชิกที่ยังอยู่ ตามจำนวนรอบล่าสุด recentRounds (ไม่ส่งใช้ค่าเริ่มต้น) */
     @GetMapping
     public PerformanceOverview overview(@RequestParam(name = "recentRounds", required = false) Integer recentRounds) {
         return service.overview(recentRounds);
     }
 
+    /** ดูรายการรอบทั้งหมดพร้อมคะแนนเกณฑ์ผ่าน */
     @GetMapping("/rounds")
     public RoundsInfo rounds() { return service.roundsInfo(); }
 
+    /** ดูคะแนนทุกรอบของสมาชิกหนึ่งคน */
     @GetMapping("/members/{memberId}/scores")
     public List<RoundScore> memberScores(@PathVariable String memberId) { return service.memberScores(memberId); }
 
+    /** ดูประวัติยอดบริจาคสะสมของสมาชิกหนึ่งคน */
     @GetMapping("/members/{memberId}/donations")
     public DonationHistory donations(@PathVariable String memberId) { return service.donationHistory(memberId); }
 }

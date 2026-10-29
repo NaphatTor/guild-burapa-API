@@ -15,8 +15,10 @@ import org.springframework.stereotype.Component;
 public class FirebaseAccountClient {
     private final FirebaseAuth auth;
 
+    /** รับ FirebaseAuth ที่ใช้จัดการผู้ใช้ */
     public FirebaseAccountClient(FirebaseAuth auth) { this.auth = auth; }
 
+    /** สร้างผู้ใช้ใน Firebase Auth แบบ disabled ถ้ามีอยู่แล้วต้องมีอีเมลตรงกัน */
     void ensureUser(PendingAccount pending, String password) {
         try {
             try {
@@ -45,11 +47,13 @@ public class FirebaseAccountClient {
         }
     }
 
+    /** เปิดใช้งานผู้ใช้ใน Firebase Auth (disabled=false) */
     void enable(String uid) {
         try { auth.updateUser(new UserRecord.UpdateRequest(uid).setDisabled(false)); }
         catch (FirebaseAuthException exception) { throw mapped(exception); }
     }
 
+    /** ตั้งรหัสผ่านใหม่ แล้วเพิกถอน refresh token ของผู้ใช้ */
     void resetPassword(String uid, String password) {
         try {
             auth.updateUser(new UserRecord.UpdateRequest(uid).setPassword(password));
@@ -61,10 +65,12 @@ public class FirebaseAccountClient {
         catch (IllegalArgumentException exception) { throw new InvalidRequestException(); }
     }
 
+    /** ตรวจว่าอีเมลของผู้ใช้ใน Firebase ตรงกับบัญชีที่รอสร้าง ถ้าไม่ตรงโยน Conflict */
     private static void requireMatchingEmail(UserRecord user, PendingAccount pending) {
         if (!pending.internalEmail().equals(user.getEmail())) throw new ConflictException();
     }
 
+    /** แปลง FirebaseAuthException เป็น exception ของระบบโดยไม่เปิดเผยรายละเอียดจาก SDK */
     private static RuntimeException mapped(FirebaseAuthException exception) {
         if (exception.getErrorCode() == ErrorCode.INVALID_ARGUMENT) return new InvalidRequestException();
         if (exception.getAuthErrorCode() == AuthErrorCode.EMAIL_ALREADY_EXISTS

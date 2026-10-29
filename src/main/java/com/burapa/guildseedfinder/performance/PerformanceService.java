@@ -21,6 +21,7 @@ public class PerformanceService {
     private final PerformanceDao performance;
     private final MemberService members;
 
+    /** รับ DAO ผลงานและ MemberService มาใช้งาน (dependency injection) */
     public PerformanceService(PerformanceDao performance, MemberService members) {
         this.performance = performance;
         this.members = members;
@@ -51,6 +52,7 @@ public class PerformanceService {
         return new PerformanceOverview(performance.threshold(), rounds, scoreRounds, result);
     }
 
+    /** คืนรายการรอบทั้งหมดพร้อมคะแนนเกณฑ์ผ่าน */
     public RoundsInfo roundsInfo() { return new RoundsInfo(performance.threshold(), performance.rounds()); }
 
     /** Every recorded round for one active member, oldest first. */
@@ -59,48 +61,57 @@ public class PerformanceService {
         return sorted(performance.scoresForMember(memberId).stream().map(ScoreEntry::toRoundScore).toList());
     }
 
+    /** คืนประวัติยอดบริจาคของสมาชิกที่ยังอยู่ ถ้าไม่ใช่สมาชิกที่ยังอยู่จะ not found */
     public DonationHistory donationHistory(String memberIdPath) {
         return performance.donationHistory(activeMember(memberIdPath));
     }
 
+    /** สร้างรอบใหม่ ตรวจว่าเป็น ADMIN และตรวจข้อมูลที่ส่งมาก่อนบันทึก */
     public CompetitionRound createRound(UserProfile actor, Map<String, Object> body) {
         requireAdmin(actor);
         return performance.createRound(PerformanceRequests.roundCreate(body), actor.uid());
     }
 
+    /** แก้วันที่ของรอบ ตรวจว่าเป็น ADMIN และตรวจเลขรอบกับข้อมูลก่อนบันทึก */
     public CompetitionRound updateRound(UserProfile actor, String roundNoPath, Map<String, Object> body) {
         requireAdmin(actor);
         int roundNo = PerformanceRequests.roundNo(roundNoPath);
         return performance.updateRoundDate(roundNo, PerformanceRequests.roundPatch(body), actor.uid());
     }
 
+    /** บันทึกคะแนนหลายรายการของรอบนั้น ตรวจว่าเป็น ADMIN และตรวจข้อมูลก่อนบันทึก */
     public void saveScores(UserProfile actor, String roundNoPath, Map<String, Object> body) {
         requireAdmin(actor);
         int roundNo = PerformanceRequests.roundNo(roundNoPath);
         performance.saveScores(roundNo, PerformanceRequests.scores(body), actor.uid());
     }
 
+    /** เพิ่มยอดบริจาคสะสมให้สมาชิก ตรวจว่าเป็น ADMIN และตรวจข้อมูลก่อนบันทึก */
     public DonationRecord addDonation(UserProfile actor, String memberIdPath, Map<String, Object> body) {
         requireAdmin(actor);
         String memberId = PerformanceRequests.memberId(memberIdPath);
         return performance.addDonation(memberId, PerformanceRequests.donation(body), actor.uid());
     }
 
+    /** บันทึกคะแนนเกณฑ์ผ่าน ตรวจว่าเป็น ADMIN และตรวจค่าก่อนบันทึก */
     public int saveThreshold(UserProfile actor, Map<String, Object> body) {
         requireAdmin(actor);
         return performance.saveThreshold(PerformanceRequests.threshold(body), actor.uid());
     }
 
+    /** ตรวจ memberId แล้วยืนยันว่าเป็นสมาชิกที่ยังอยู่ ถ้าไม่ใช่โยน ResourceNotFoundException */
     private String activeMember(String memberIdPath) {
         String memberId = PerformanceRequests.memberId(memberIdPath);
         if (!performance.memberIsActive(memberId)) throw new ResourceNotFoundException();
         return memberId;
     }
 
+    /** เรียงคะแนนตามเลขรอบจากน้อยไปมาก */
     private static List<RoundScore> sorted(List<RoundScore> scores) {
         return scores.stream().sorted(Comparator.comparingInt(RoundScore::roundNo)).toList();
     }
 
+    /** ยอมให้ผ่านเฉพาะ ADMIN ที่ active ไม่เช่นนั้นโยน AccessDeniedException */
     static void requireAdmin(UserProfile actor) {
         if (actor == null || !actor.active() || actor.role() != UserRole.ADMIN)
             throw new AccessDeniedException("Administrator access is required.");

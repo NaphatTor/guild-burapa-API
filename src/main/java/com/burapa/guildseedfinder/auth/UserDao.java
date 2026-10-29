@@ -13,8 +13,10 @@ import java.util.concurrent.TimeoutException;
 public class UserDao {
     private final Firestore firestore;
 
+    /** รับ Firestore มาใช้อ่านข้อมูลผู้ใช้ */
     public UserDao(Firestore firestore) { this.firestore = firestore; }
 
+    /** ค้นโปรไฟล์ผู้ใช้ตาม uid คืน empty ถ้าไม่พบหรือข้อมูลไม่ถูกต้อง */
     public Optional<UserProfile> findByUid(String uid) {
         if (uid == null || uid.isBlank() || uid.contains("/")) return Optional.empty();
         try {

@@ -40,22 +40,26 @@ public class PerformanceDao {
 
     private final Firestore firestore;
 
+    /** รับ Firestore มาใช้งาน (dependency injection) */
     public PerformanceDao(Firestore firestore) { this.firestore = firestore; }
 
     // ---------- reads ----------
 
+    /** อ่านคะแนนเกณฑ์ผ่านจาก settings ถ้ายังไม่มีเอกสารใช้ค่าเริ่มต้น */
     public int threshold() {
         var document = PerformanceFirestore.await(settings().get(), READ_SECONDS);
         if (!document.exists()) return PerformanceRequests.DEFAULT_THRESHOLD;
         return wholeNumber(document.get("passThreshold"), 0, PerformanceRequests.MAX_SCORE);
     }
 
+    /** อ่านรอบทั้งหมดแล้วเรียงตามเลขรอบจากน้อยไปมาก */
     public List<CompetitionRound> rounds() {
         var documents = PerformanceFirestore.await(firestore.collection(ROUNDS).get(), READ_SECONDS).getDocuments();
         return documents.stream().map(PerformanceDao::round)
                 .sorted(Comparator.comparingInt(CompetitionRound::roundNo)).toList();
     }
 
+    /** อ่านคะแนนของรอบที่ระบุ แบ่งอ่านทีละไม่เกิน 30 รอบตามข้อจำกัดของ Firestore */
     public List<ScoreEntry> scoresForRounds(List<Integer> roundNos) {
         var result = new ArrayList<ScoreEntry>();
         // Firestore "in" accepts at most 30 values, so long windows are read in chunks.
@@ -67,12 +71,14 @@ public class PerformanceDao {
         return result;
     }
 
+    /** อ่านคะแนนทุกรอบของสมาชิกหนึ่งคน */
     public List<ScoreEntry> scoresForMember(String memberId) {
         var documents = PerformanceFirestore.await(firestore.collection(SCORES).whereEqualTo("memberId", memberId).get(),
                 READ_SECONDS).getDocuments();
         return documents.stream().map(PerformanceDao::score).toList();
     }
 
+    /** อ่านยอดบริจาคล่าสุดของทุกคน คืนเป็น Map ตาม memberId */
     public Map<String, DonationRecord> latestDonations() {
         var documents = PerformanceFirestore.await(firestore.collection(DONATIONS).get(), READ_SECONDS).getDocuments();
         var result = new HashMap<String, DonationRecord>();
@@ -80,6 +86,7 @@ public class PerformanceDao {
         return result;
     }
 
+    /** อ่านยอดล่าสุดและประวัติการอัปเดตของสมาชิก เรียงใหม่ไปเก่า */
     public DonationHistory donationHistory(String memberId) {
         var latestDocument = PerformanceFirestore.await(firestore.collection(DONATIONS).document(memberId).get(), READ_SECONDS);
         DonationRecord latest = latestDocument.exists() ? donation(latestDocument) : null;
@@ -98,6 +105,7 @@ public class PerformanceDao {
 
     // ---------- writes (ADMIN only, enforced by the service) ----------
 
+    /** สร้างเอกสารรอบใหม่ใน transaction ถ้ามีเลขรอบนี้อยู่แล้วโยน ConflictException */
     public CompetitionRound createRound(CompetitionRound round, String actorUid) {
         DocumentReference reference = firestore.collection(ROUNDS).document(Integer.toString(round.roundNo()));
         return PerformanceFirestore.await(firestore.runTransaction(transaction -> {
@@ -113,6 +121,7 @@ public class PerformanceDao {
         }), WRITE_SECONDS);
     }
 
+    /** แก้วันที่ของรอบใน transaction ถ้าไม่มีรอบนี้โยน ResourceNotFoundException */
     public CompetitionRound updateRoundDate(int roundNo, String date, String actorUid) {
         DocumentReference reference = firestore.collection(ROUNDS).document(Integer.toString(roundNo));
         return PerformanceFirestore.await(firestore.runTransaction(transaction -> {
@@ -216,6 +225,7 @@ public class PerformanceDao {
         return document.exists() ? round(document) : null;
     }
 
+    /** บันทึกคะแนนเกณฑ์ผ่านลง settings แล้วคืนค่าที่บันทึก */
     public int saveThreshold(int value, String actorUid) {
         PerformanceFirestore.await(settings().set(Map.of("passThreshold", value, "updatedAt", FieldValue.serverTimestamp(),
                 "updatedBy", actorUid)), WRITE_SECONDS);
@@ -224,9 +234,12 @@ public class PerformanceDao {
 
     // ---------- mapping ----------
 
+    /** คืนอ้างอิงเอกสาร settings/performance */
     private DocumentReference settings() { return firestore.collection(SETTINGS).document(SETTINGS_DOC); }
+    /** คืนอ้างอิงเอกสารสมาชิกตาม memberId */
     private DocumentReference member(String memberId) { return firestore.collection("members").document(memberId); }
 
+    /** แปลงเอกสาร Firestore เป็น CompetitionRound ถ้าข้อมูลผิดรูปแบบโยน DATA_UNAVAILABLE */
     static CompetitionRound round(DocumentSnapshot document) {
         int roundNo = wholeNumber(document.get("roundNo"), 1, PerformanceRequests.MAX_ROUND_NO);
         if (!document.getId().equals(Integer.toString(roundNo)) || !(document.get("date") instanceof String date))
@@ -234,6 +247,7 @@ public class PerformanceDao {
         return new CompetitionRound(roundNo, safeDate(date));
     }
 
+    /** แปลงเอกสาร Firestore เป็น ScoreEntry ตรวจ kind กับ score ให้สอดคล้อง ผิดโยน DATA_UNAVAILABLE */
     static ScoreEntry score(DocumentSnapshot document) {
         int roundNo = wholeNumber(document.get("roundNo"), 1, PerformanceRequests.MAX_ROUND_NO);
         if (!(document.get("memberId") instanceof String memberId) || !(document.get("kind") instanceof String kindText))
@@ -248,6 +262,7 @@ public class PerformanceDao {
         return new ScoreEntry(memberId, roundNo, kind, score);
     }
 
+    /** แปลงเอกสาร Firestore เป็น DonationRecord ถ้าข้อมูลผิดรูปแบบโยน DATA_UNAVAILABLE */
     static DonationRecord donation(DocumentSnapshot document) {
         Object total = document.get("total");
         if (!(total instanceof Number number) || number.doubleValue() != Math.rint(number.doubleValue())
@@ -257,11 +272,13 @@ public class PerformanceDao {
         return new DonationRecord(number.longValue(), safeDate(recordedOn));
     }
 
+    /** ตรวจวันที่ ถ้าไม่ถูกต้องให้โยน DATA_UNAVAILABLE (ข้อมูลที่เก็บไว้เสีย) */
     private static String safeDate(String value) {
         try { return PerformanceRequests.date(value); }
         catch (InvalidRequestException exception) { throw new DataUnavailableException(); }
     }
 
+    /** แปลงค่าที่อ่านจาก Firestore เป็น int ในช่วง min ถึง max ถ้าไม่ผ่านโยน DATA_UNAVAILABLE */
     private static int wholeNumber(Object value, int min, int max) {
         if (!(value instanceof Number number) || number.doubleValue() != Math.rint(number.doubleValue())
                 || number.longValue() < min || number.longValue() > max)
