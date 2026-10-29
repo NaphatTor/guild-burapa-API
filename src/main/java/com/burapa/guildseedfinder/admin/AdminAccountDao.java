@@ -107,8 +107,11 @@ public class AdminAccountDao {
         var reference = firestore.collection("users").document(uid);
         return AdminFirestore.await(firestore.runTransaction(transaction -> {
             var document = transaction.get(reference).get();
-            UserProfile desired = AdminRequests.merge(managedProfile(document), patch);
+            UserProfile current = managedProfile(document);
+            UserProfile desired = AdminRequests.merge(current, patch);
             requireMember(transaction, desired.memberId());
+            // The last active ADMIN cannot be demoted or deactivated (self included): no API path could restore access.
+            if (isActiveAdmin(current) && !isActiveAdmin(desired)) requireAnotherActiveAdmin(transaction, uid);
             var values = new HashMap<String, Object>();
             values.put("role", desired.role().name());
             values.put("memberId", desired.memberId());
@@ -117,6 +120,18 @@ public class AdminAccountDao {
             transaction.update(reference, values);
             return desired;
         }));
+    }
+
+    private static boolean isActiveAdmin(UserProfile profile) { return profile.active() && profile.role() == UserRole.ADMIN; }
+
+    /**
+     * Reads the active-ADMIN set inside the same transaction as the write. Firestore serializes two transactions that read and
+     * change this set, so two ADMINs demoting each other at once cannot both succeed: the later retry sees only one left.
+     */
+    private void requireAnotherActiveAdmin(Transaction transaction, String changingUid) throws Exception {
+        var admins = transaction.get(firestore.collection("users")
+                .whereEqualTo("role", UserRole.ADMIN.name()).whereEqualTo("active", true)).get();
+        if (admins.getDocuments().stream().noneMatch(admin -> !admin.getId().equals(changingUid))) throw new ConflictException();
     }
 
     private String requireReservation(Transaction transaction, PendingAccount pending) throws Exception {

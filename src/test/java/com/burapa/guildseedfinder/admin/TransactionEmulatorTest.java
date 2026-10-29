@@ -23,6 +23,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import java.security.SecureRandom;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.stream.Stream;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 
@@ -127,6 +128,66 @@ class TransactionEmulatorTest {
             assertEquals(List.of(a), dao.load(member).flowerIds());
             dao.save(member, 1, List.of(b));
             assertEquals(2, dao.load(member).seedVersion()); assertEquals(List.of(b), dao.load(member).flowerIds());
+        }
+    }
+    static UsernamePasswordAuthenticationToken authenticatedAs(UserRole role) {
+        return UsernamePasswordAuthenticationToken.authenticated(new UserProfile("fixture-" + role, "fixture." + role.name().toLowerCase(Locale.ROOT),
+                role, role == UserRole.MEMBER ? "member-fixture" : null, true), null,
+                List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_" + role.name())));
+    }
+    @Test void adminReactivatesDeactivatedFlowerButMemberCannotAndActiveStaysConflict() throws Exception {
+        var mvc = http(); String name = unique(), id = FlowerName.id(FlowerName.normalize(name));
+        assertEquals(id, new FlowerService(new FlowerDao(db)).create(name, ADMIN.uid()).flowerId());
+        var reference = db.collection("flowers").document(id);
+        reference.update("active", false).get(10, TimeUnit.SECONDS);
+        String body = "{\"name\":\"" + name + "\"}";
+        var asMember = mvc.perform(post("/api/v1/flowers").principal(authenticatedAs(UserRole.MEMBER))
+                .contentType("application/json").content(body)).andReturn();
+        assertEquals(409, asMember.getResponse().getStatus());
+        assertEquals(Boolean.FALSE, reference.get().get(10, TimeUnit.SECONDS).getBoolean("active"));
+        var asAdmin = mvc.perform(post("/api/v1/flowers").principal(authenticatedAs(UserRole.ADMIN))
+                .contentType("application/json").content(body)).andReturn();
+        assertEquals(200, asAdmin.getResponse().getStatus());
+        assertTrue(asAdmin.getResponse().getContentAsString().contains(id));
+        assertEquals(Boolean.TRUE, reference.get().get(10, TimeUnit.SECONDS).getBoolean("active"));
+        assertEquals(1, db.collection("flowers").whereEqualTo("normalizedName", FlowerName.normalize(name)).get().get(10, TimeUnit.SECONDS).size());
+        var again = mvc.perform(post("/api/v1/flowers").principal(authenticatedAs(UserRole.ADMIN))
+                .contentType("application/json").content(body)).andReturn();
+        assertEquals(409, again.getResponse().getStatus());
+    }
+    static String adminFixture() throws Exception {
+        String id = unique();
+        db.collection("users").document(id).create(Map.of("uid", id, "username", "fx." + id.substring(12, 30), "role", "ADMIN",
+                "active", true)).get(10, TimeUnit.SECONDS);
+        return id;
+    }
+    static String demote(AdminAccountDao dao, String uid) {
+        try { dao.patch(uid, AdminRequests.accountPatch(Map.of("active", false))); return "OK"; }
+        catch (ConflictException conflict) { return "CONFLICT"; }
+    }
+    @Test void adminsDemotingEachOtherAtTheSameTimeLeaveExactlyOneActiveAdmin() throws Exception {
+        var dao = new AdminAccountDao(db);
+        for (int round = 0; round < 3; round++) {
+            String a = adminFixture(), b = adminFixture();
+            try {
+                var results = concurrently(() -> demote(dao, a), () -> demote(dao, b));
+                assertEquals(List.of("CONFLICT", "OK"), results.stream().sorted().toList());
+                long active = Stream.of(a, b).filter(id -> {
+                    try { return Boolean.TRUE.equals(db.collection("users").document(id).get().get(10, TimeUnit.SECONDS).getBoolean("active")); }
+                    catch (Exception exception) { throw new IllegalStateException(exception); }
+                }).count();
+                assertEquals(1, active);
+                String survivor = Stream.of(a, b).filter(id -> {
+                    try { return Boolean.TRUE.equals(db.collection("users").document(id).get().get(10, TimeUnit.SECONDS).getBoolean("active")); }
+                    catch (Exception exception) { throw new IllegalStateException(exception); }
+                }).findFirst().orElseThrow();
+                assertThrows(ConflictException.class, () -> dao.patch(survivor, AdminRequests.accountPatch(Map.of("active", false))));
+                assertThrows(ConflictException.class, () -> dao.patch(survivor,
+                        AdminRequests.accountPatch(Map.of("role", "MEMBER", "memberId", member()))));
+            } finally {
+                // Direct fixture cleanup keeps later cases independent; it deliberately bypasses the guard under test.
+                for (String id : List.of(a, b)) db.collection("users").document(id).update("active", false).get(10, TimeUnit.SECONDS);
+            }
         }
     }
     enum Pause { RESERVED, AUTH_CREATED, PROFILE_PREPARED, AUTH_ENABLED }

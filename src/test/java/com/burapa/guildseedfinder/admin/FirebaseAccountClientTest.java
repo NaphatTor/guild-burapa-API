@@ -46,6 +46,20 @@ class FirebaseAccountClientTest {
     }
 
     @Test
+    void resetPasswordRevokesRefreshTokensAfterTheChange() throws Exception {
+        client.resetPassword("uid", "test123");
+        var order = org.mockito.Mockito.inOrder(auth);
+        order.verify(auth).updateUser(any());
+        order.verify(auth).revokeRefreshTokens("uid");
+    }
+
+    @Test
+    void failedRevocationIsReportedAsUnavailableWithoutSdkDetail() throws Exception {
+        org.mockito.Mockito.doThrow(error(AuthErrorCode.USER_DISABLED)).when(auth).revokeRefreshTokens("uid");
+        assertThrows(DataUnavailableException.class, () -> client.resetPassword("uid", "test123"));
+    }
+
+    @Test
     void missingResetTargetMapsToNotFound() throws Exception {
         var missing = error(AuthErrorCode.USER_NOT_FOUND);
         when(auth.updateUser(any())).thenThrow(missing);

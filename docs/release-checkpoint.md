@@ -13,3 +13,18 @@ The consolidated [UI release checklist](https://github.com/NaphatTor/guild-burap
 Current-revision Docker/container health, constrained RAM/load, real-browser network-loss end-to-end acceptance, production smoke, two-device/post-redeploy persistence, full-production restoration and actual release rollback remain pending. Historical Render container/MEMBER evidence applies to older deployed revisions only. The current task does not execute any deploy/rollback or live health probe.
 
 Operator procedures were checked against official [Render specific-commit deploys](https://render.com/docs/deploys), [Render rollbacks](https://render.com/docs/rollbacks) and [Firebase Hosting CLI/rollback](https://firebase.google.com/docs/cli) documentation. Record actual pre-release deployment IDs before publishing; code rollback does not roll back Firestore/Auth data or safely re-enable revoked credentials. See [backup/restore/rollback](backup-restore-rollback.md).
+
+
+## 2026-10-29 hardening round (NOT deployed)
+
+Local only. No production access, deploy, billing change or data change occurred.
+
+- Java 25 clean verify with the real Auth/Firestore Emulator and all opt-in suites on (`scripts/test-emulator.ps1 -FullVerify`): **123 tests, 0 failures, 0 errors, 1 skipped** (the live credential smoke, intentionally off).
+- A1: container ERROR dispatch is permitted so a real 404/405/415/500 is no longer rewritten to 401. A catch-all handler returns a fixed 500 body and logs only the exception class name. New codes: `METHOD_NOT_ALLOWED`, `UNSUPPORTED_MEDIA_TYPE`, `INTERNAL_ERROR`.
+- A2: seed save validates all desired flowers with one batched `getAll` inside the transaction (was one read per flower). Missing or inactive flowers are still rejected; `seedVersion` locking is unchanged.
+- A3: `POST /api/v1/flowers` with a name whose document exists but is inactive returns 409 for MEMBER (unchanged) and reactivates it for ADMIN (200). Existing seed links are untouched. No new endpoint.
+- A5: an ADMIN profile cannot be demoted or disabled when it is the last active ADMIN (409). The check reads the active ADMIN set inside the patch transaction, so two admins demoting each other at once leave exactly one (Emulator test, 3 rounds).
+- A8: reset-password now also revokes the account's refresh tokens. ID tokens already issued stay valid for at most one hour.
+- Emulator tests added: concurrent demotion, ADMIN-only reactivation. Existing Emulator tests for same-`seedVersion`, concurrent normalized flower names and interrupted provisioning retry ran and passed.
+
+Deploy order, commands and rollback are unchanged from the section above and the [UI release checklist](https://github.com/NaphatTor/guild-burapa-UI/blob/main/firebase/release-checkpoint.md). No Firestore index, rule or data migration is needed for this API change. Rollback is a Render rollback to the previously recorded deployment ID.

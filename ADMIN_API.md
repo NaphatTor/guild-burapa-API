@@ -44,7 +44,7 @@ A failure retains the reservation and any pending profile; it does not delete Au
 If Auth already created the pending UID, a retry preserves its original password. Use the reset endpoint after successful provisioning when a different password is needed.
 An Auth user with a different UID/email is never adopted. Permanent identity conflicts require an administrator to inspect the reservation and Firebase Auth; the API does not delete or overwrite unrelated accounts.
 
-Account `active` and role changes are authoritative in Firestore and checked on every protected API request. PATCH does not mirror the active flag to Firebase Auth's disabled property. Password reset uses Firebase Admin SDK only for an existing managed profile; it does not promise immediate revocation of previously issued ID tokens.
+Account `active` and role changes are authoritative in Firestore and checked on every protected API request. PATCH does not mirror the active flag to Firebase Auth's disabled property. Password reset uses Firebase Admin SDK only for an existing managed profile; after the change it revokes the account's refresh tokens, so an old session cannot renew; ID tokens already issued stay valid until they expire (at most one hour).
 
 ## Errors and verification
 

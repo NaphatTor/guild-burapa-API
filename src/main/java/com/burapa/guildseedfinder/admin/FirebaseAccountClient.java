@@ -51,7 +51,12 @@ public class FirebaseAccountClient {
     }
 
     void resetPassword(String uid, String password) {
-        try { auth.updateUser(new UserRecord.UpdateRequest(uid).setPassword(password)); }
+        try {
+            auth.updateUser(new UserRecord.UpdateRequest(uid).setPassword(password));
+            // Invalidate refresh tokens so an old session cannot keep renewing after the password change.
+            // Already issued ID tokens still live until they expire (at most one hour).
+            auth.revokeRefreshTokens(uid);
+        }
         catch (FirebaseAuthException exception) { throw mapped(exception); }
         catch (IllegalArgumentException exception) { throw new InvalidRequestException(); }
     }
