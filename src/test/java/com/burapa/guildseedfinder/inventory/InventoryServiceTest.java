@@ -15,8 +15,7 @@ class InventoryServiceTest {
     @Test
     void includesUnownedFlowersAndFiltersInactiveOwners() {
         var service = new InventoryService(members(), flowers(), new InventoryDao(null) {
-            @Override public List<SeedOwnership> listSeeds(List<String> memberIds) {
-                assertEquals(List.of("member-1"), memberIds);
+            @Override public List<SeedOwnership> listOwnership() {
                 return List.of(new SeedOwnership("member-1", "flower-1"),
                         new SeedOwnership("inactive-member", "flower-2"));
             }
@@ -30,11 +29,29 @@ class InventoryServiceTest {
     @Test
     void failedSeedReadDoesNotBecomeEmptyOverview() {
         var service = new InventoryService(members(), flowers(), new InventoryDao(null) {
-            @Override public List<SeedOwnership> listSeeds(List<String> memberIds) {
+            @Override public List<SeedOwnership> listOwnership() {
                 throw new DataUnavailableException();
             }
         });
         assertThrows(DataUnavailableException.class, service::list);
+    }
+
+    @Test
+    void cachedOverviewIsReloadedOnlyAfterASave() {
+        var loads = new java.util.concurrent.atomic.AtomicInteger();
+        var caches = new com.burapa.guildseedfinder.common.cache.ReadCaches(java.time.Duration.ofMinutes(5));
+        var service = new InventoryService(members(), flowers(), new InventoryDao(null) {
+            @Override public List<SeedOwnership> listOwnership() {
+                loads.incrementAndGet();
+                return List.of(new SeedOwnership("member-1", "flower-1"));
+            }
+        }, caches);
+        service.list();
+        service.list();
+        assertEquals(1, loads.get());
+        caches.seedsChanged();
+        service.list();
+        assertEquals(2, loads.get());
     }
 
     private static MemberService members() {

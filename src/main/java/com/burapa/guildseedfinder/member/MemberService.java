@@ -1,5 +1,7 @@
 package com.burapa.guildseedfinder.member;
 
+import com.burapa.guildseedfinder.common.cache.ReadCaches;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.util.Comparator;
@@ -8,12 +10,19 @@ import java.util.List;
 @Service
 public class MemberService {
     private final MemberDao members;
+    private final ReadCaches caches;
 
-    public MemberService(MemberDao members) { this.members = members; }
+    /** สร้าง service โดยรับ MemberDao เข้ามาใช้ */
+    public MemberService(MemberDao members) { this(members, ReadCaches.disabled()); }
 
+    /** ตัวที่ Spring ใช้: รายชื่อสมาชิกถูกจำไว้ใน ReadCaches และล้างเมื่อแอดมินเพิ่มหรือแก้สมาชิก */
+    @Autowired
+    public MemberService(MemberDao members, ReadCaches caches) { this.members = members; this.caches = caches; }
+
+    /** ดึงสมาชิกที่ active เรียงตาม gameName แล้ว memberId */
     public List<MemberSummary> listActive() {
-        return members.listActive().stream()
+        return caches.get(ReadCaches.Key.MEMBERS, () -> members.listActive().stream()
                 .sorted(Comparator.comparing(MemberSummary::gameName).thenComparing(MemberSummary::memberId))
-                .toList();
+                .toList());
     }
 }

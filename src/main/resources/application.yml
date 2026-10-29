@@ -10,6 +10,9 @@ server:
     include-message: never
     include-stacktrace: never
 app:
+  read-cache:
+    # how long /flowers, /members and /inventory stay in memory; PT0S turns the cache off
+    ttl: ${READ_CACHE_TTL:PT5M}
   firebase:
     project-id: ${FIREBASE_PROJECT_ID:burapa-ed6dd}
     emulator: false

@@ -133,6 +133,7 @@ class AdminApiTest {
     static class TestApplication {
         @Bean AdminAccountDao accounts() { return mock(AdminAccountDao.class); }
         @Bean AdminMemberDao members() { return mock(AdminMemberDao.class); }
+        @Bean com.burapa.guildseedfinder.common.cache.ReadCaches caches() { return com.burapa.guildseedfinder.common.cache.ReadCaches.disabled(); }
         @Bean FirebaseAccountClient firebase() { return mock(FirebaseAccountClient.class); }
         @Bean IdTokenVerifier verifier() {
             return token -> switch (token) {

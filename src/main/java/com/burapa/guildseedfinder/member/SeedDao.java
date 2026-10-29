@@ -4,6 +4,7 @@ import com.burapa.guildseedfinder.common.error.ConflictException;
 import com.burapa.guildseedfinder.common.error.DataUnavailableException;
 import com.burapa.guildseedfinder.common.error.InvalidRequestException;
 import com.burapa.guildseedfinder.common.error.ResourceNotFoundException;
+import com.burapa.guildseedfinder.inventory.InventorySummary;
 import com.google.cloud.firestore.CollectionReference;
 import com.google.cloud.firestore.DocumentReference;
 import com.google.cloud.firestore.DocumentSnapshot;
@@ -24,8 +25,10 @@ import java.util.concurrent.TimeoutException;
 public class SeedDao {
     private final Firestore firestore;
 
+    /** สร้าง DAO โดยรับ Firestore เข้ามาใช้ */
     public SeedDao(Firestore firestore) { this.firestore = firestore; }
 
+    /** โหลดเมล็ดพันธุ์ของสมาชิกและ seedVersion ใน transaction เดียว */
     public SeedInventory load(String memberId) {
         var memberRef = firestore.collection("members").document(memberId);
         try {
@@ -45,6 +48,7 @@ public class SeedDao {
         }
     }
 
+    /** บันทึกเมล็ดพันธุ์ใน transaction โดยเช็ค version ก่อน (optimistic lock) ถ้าไม่ตรงโยน ConflictException */
     public SeedInventory save(String memberId, long expectedVersion, List<String> flowerIds) {
         var memberRef = firestore.collection("members").document(memberId);
         CollectionReference seeds = memberRef.collection("seeds");
@@ -63,6 +67,7 @@ public class SeedDao {
                 for (String flowerId : desired) if (!current.contains(flowerId))
                     transaction.create(seeds.document(flowerId), Map.of(
                             "flowerId", flowerId, "createdAt", FieldValue.serverTimestamp()));
+                InventorySummary.recordMember(transaction, firestore, memberId, desired);
                 transaction.update(memberRef, Map.of("seedVersion", version + 1,
                         "updatedAt", FieldValue.serverTimestamp()));
                 return new SeedInventory(memberId, version + 1, flowerIds.stream().sorted().toList());
@@ -87,6 +92,7 @@ public class SeedDao {
             if (!flower.exists() || !Boolean.TRUE.equals(flower.getBoolean("active"))) throw new InvalidRequestException();
     }
 
+    /** ตรวจว่าสมาชิก active อยู่และอ่านค่า seedVersion ที่ถูกต้องออกมา */
     private static long activeVersion(DocumentSnapshot document) {
         if (!document.exists() || !Boolean.TRUE.equals(document.getBoolean("active")))
             throw new ResourceNotFoundException();
@@ -96,6 +102,7 @@ public class SeedDao {
         return version.longValue();
     }
 
+    /** แปลง ExecutionException เป็น exception ของระบบที่รู้จัก ถ้าไม่รู้จักใช้ DataUnavailableException */
     private static RuntimeException mappedFailure(ExecutionException failure) {
         for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
             if (cause instanceof ConflictException conflict) return conflict;

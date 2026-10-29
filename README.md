@@ -100,3 +100,5 @@ For the next release, use [the current release checkpoint](docs/release-checkpoi
 ## Guild performance (2026-10-29; not deployed)
 
 Race scores per round, cumulative donations and the pass threshold, with an Emulator-only sheet importer. See [performance.md](docs/performance.md).
+
+Read-quota protection (in-memory cache and the `inventorySummary/current` document): see [read-cost.md](docs/read-cost.md).

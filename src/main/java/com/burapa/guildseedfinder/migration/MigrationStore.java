@@ -10,21 +10,27 @@ public final class MigrationStore {
     private final Firestore db;
     public record Delta(int created, int updated, int unchanged, int skipped) {}
     public record Result(Delta members, Delta flowers, Delta seeds) {}
+    /** รับ Firestore มาใช้งาน */
     public MigrationStore(Firestore db) { this.db = db; }
+    /** ยอมรับเฉพาะ Emulator 127.0.0.1:8083 หรือ localhost:8083 ไม่เช่นนั้นโยน error */
     public static String requireEmulatorHost(String host) {
         if (!"127.0.0.1:8083".equals(host) && !"localhost:8083".equals(host)) throw new IllegalArgumentException("EMULATOR_HOST_REQUIRED_8083");
         return host;
     }
+    /** เชื่อมต่อ Firestore Emulator ตาม host ที่ผ่านการตรวจแล้วเท่านั้น */
     public static Firestore connect(String host) {
         return FirestoreOptions.newBuilder().setProjectId(PROJECT).setEmulatorHost(requireEmulatorHost(host)).build().getService();
     }
+    /** รอผล Firestore ไม่เกิน 30 วินาที */
     private static <T> T await(com.google.api.core.ApiFuture<T> future) throws Exception { return future.get(30, TimeUnit.SECONDS); }
+    /** อ่าน seedVersion ของสมาชิก ถ้าไม่ใช่จำนวนเต็มที่ใช้ได้โยน IllegalStateException */
     private static long version(DocumentSnapshot document) {
         Object value = document.get("seedVersion");
         if (!(value instanceof Number number) || number.longValue() < 0 || number.longValue() >= 9_007_199_254_740_991L
           || number.doubleValue() != number.longValue()) throw new IllegalStateException("INVALID_EXISTING_SEED_VERSION");
         return number.longValue();
     }
+    /** เทียบแผนกับข้อมูลใน Emulator โดยไม่เขียน นับรายการใหม่/เดิม และบันทึก error/warning ลงแผน */
     public Result inspect(MigrationPlan plan) throws Exception {
         int newMembers = 0, newFlowers = 0, newSeeds = 0, oldSeeds = 0, updatedMembers = 0;
         var allMembers = await(db.collection("members").get()).getDocuments();
@@ -64,6 +70,7 @@ public final class MigrationStore {
         return new Result(new Delta(newMembers, updatedMembers, plan.members.size() - newMembers - updatedMembers, 0),
           new Delta(newFlowers, 0, plan.flowers.size() - newFlowers, 0), new Delta(newSeeds, 0, oldSeeds, 0));
     }
+    /** เขียนแผนลง Emulator แบบเพิ่มอย่างเดียว (สมาชิก ดอกไม้ seed ที่ยังไม่มี) หลัง inspect ผ่าน */
     public Result apply(MigrationPlan plan) throws Exception {
         if (plan.errors() != 0) throw new IllegalArgumentException("INVALID_PLAN");
         inspect(plan);
@@ -115,6 +122,7 @@ public final class MigrationStore {
                 }
                 for (String id : missing) tx.create(reference.collection("seeds").document(id), Map.of("flowerId", id, "createdAt", FieldValue.serverTimestamp()));
                 if (!missing.isEmpty()) tx.update(reference, Map.of("seedVersion", version + 1, "updatedAt", FieldValue.serverTimestamp()));
+                if (!missing.isEmpty()) com.burapa.guildseedfinder.inventory.InventorySummary.markStale(tx, db); // ให้สรุปคลังถูกสร้างใหม่ในการอ่านครั้งถัดไป
                 return missing.size();
             }));
             seedCreated += added; seedUnchanged += plan.seeds.get(member.gameName()).size() - added;

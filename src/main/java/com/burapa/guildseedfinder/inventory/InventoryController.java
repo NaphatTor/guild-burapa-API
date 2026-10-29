@@ -11,8 +11,10 @@ import java.util.List;
 public class InventoryController {
     private final InventoryService inventory;
 
+    /** สร้าง controller โดยรับ InventoryService เข้ามาใช้ */
     public InventoryController(InventoryService inventory) { this.inventory = inventory; }
 
+    /** ดึงตารางคลังเมล็ดพันธุ์ ว่าดอกไม้แต่ละชนิดมีสมาชิกคนไหนเป็นเจ้าของ */
     @GetMapping
     public List<InventoryRow> list() { return inventory.list(); }
 }

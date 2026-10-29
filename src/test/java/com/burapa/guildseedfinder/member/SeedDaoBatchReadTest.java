@@ -24,6 +24,7 @@ class SeedDaoBatchReadTest {
     private final DocumentReference memberRef = mock(DocumentReference.class);
     private final CollectionReference flowers = mock(CollectionReference.class);
     private final CollectionReference seeds = mock(CollectionReference.class);
+    private final DocumentReference summaryRef = mock(DocumentReference.class);
 
     @SuppressWarnings("unchecked")
     SeedDaoBatchReadTest() throws Exception {
@@ -32,6 +33,9 @@ class SeedDaoBatchReadTest {
         when(members.document("m1")).thenReturn(memberRef);
         when(memberRef.collection("seeds")).thenReturn(seeds);
         when(firestore.collection("flowers")).thenReturn(flowers);
+        var summaries = mock(CollectionReference.class);
+        when(firestore.collection("inventorySummary")).thenReturn(summaries);
+        when(summaries.document("current")).thenReturn(summaryRef);
         var member = mock(DocumentSnapshot.class);
         when(member.exists()).thenReturn(true);
         when(member.getBoolean("active")).thenReturn(true);
@@ -76,6 +80,7 @@ class SeedDaoBatchReadTest {
         for (String id : ids) verify(flowers).document(id);
         verify(transaction, never()).get(flowers.document("f0")); // no per-flower single read
         verify(transaction).update(eq(memberRef), any());
+        verify(transaction).set(eq(summaryRef), any(java.util.Map.class), any(com.google.cloud.firestore.SetOptions.class));
     }
 
     @Test
@@ -94,5 +99,6 @@ class SeedDaoBatchReadTest {
         var result = new SeedDao(firestore).save("m1", 4, List.of());
         assertEquals(4, result.seedVersion());
         verify(transaction, never()).getAll(any(DocumentReference[].class));
+        verify(transaction, never()).set(any(DocumentReference.class), any(java.util.Map.class), any(com.google.cloud.firestore.SetOptions.class));
     }
 }

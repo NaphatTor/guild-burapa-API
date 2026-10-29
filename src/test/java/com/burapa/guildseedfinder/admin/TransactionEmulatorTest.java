@@ -165,7 +165,28 @@ class TransactionEmulatorTest {
         try { dao.patch(uid, AdminRequests.accountPatch(Map.of("active", false))); return "OK"; }
         catch (ConflictException conflict) { return "CONFLICT"; }
     }
+    /**
+     * The last-ADMIN guard counts every active ADMIN in the database, so ADMIN accounts left by other local work
+     * (for example the e2e seed) would let both demotions succeed. Park them for the duration of the test and
+     * restore exactly those documents afterwards. Emulator only (enforced in connect()).
+     */
+    static List<String> parkOtherActiveAdmins() throws Exception {
+        var parked = new ArrayList<String>();
+        for (var document : db.collection("users").whereEqualTo("role", "ADMIN").whereEqualTo("active", true)
+                .get().get(10, TimeUnit.SECONDS).getDocuments()) {
+            document.getReference().update("active", false).get(10, TimeUnit.SECONDS);
+            parked.add(document.getId());
+        }
+        return parked;
+    }
+    static void restoreAdmins(List<String> parked) throws Exception {
+        for (String id : parked) db.collection("users").document(id).update("active", true).get(10, TimeUnit.SECONDS);
+    }
     @Test void adminsDemotingEachOtherAtTheSameTimeLeaveExactlyOneActiveAdmin() throws Exception {
+        var parked = parkOtherActiveAdmins();
+        try { demotionRounds(); } finally { restoreAdmins(parked); }
+    }
+    void demotionRounds() throws Exception {
         var dao = new AdminAccountDao(db);
         for (int round = 0; round < 3; round++) {
             String a = adminFixture(), b = adminFixture();
