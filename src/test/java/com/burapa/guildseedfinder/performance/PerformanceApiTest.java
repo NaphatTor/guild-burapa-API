@@ -137,6 +137,7 @@ class PerformanceApiTest {
     static class TestApplication {
         @Bean PerformanceDao dao() { return mock(PerformanceDao.class); }
         @Bean MemberService members() { return mock(MemberService.class); }
+        @Bean com.burapa.guildseedfinder.common.cache.ReadCaches caches() { return com.burapa.guildseedfinder.common.cache.ReadCaches.disabled(); }
         @Bean IdTokenVerifier verifier() {
             return token -> switch (token) {
                 case "admin", "member", "inactive" -> token;

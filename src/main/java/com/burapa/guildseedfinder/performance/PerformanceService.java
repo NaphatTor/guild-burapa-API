@@ -2,9 +2,11 @@ package com.burapa.guildseedfinder.performance;
 
 import com.burapa.guildseedfinder.auth.UserProfile;
 import com.burapa.guildseedfinder.auth.UserRole;
+import com.burapa.guildseedfinder.common.cache.ReadCaches;
 import com.burapa.guildseedfinder.common.error.ResourceNotFoundException;
 import com.burapa.guildseedfinder.member.MemberService;
 import com.burapa.guildseedfinder.member.MemberSummary;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 
@@ -20,11 +22,19 @@ import java.util.stream.Collectors;
 public class PerformanceService {
     private final PerformanceDao performance;
     private final MemberService members;
+    private final ReadCaches caches;
 
-    /** รับ DAO ผลงานและ MemberService มาใช้งาน (dependency injection) */
+    /** สร้างโดยปิด cache ใช้กับโค้ดที่สร้าง service เองโดยไม่ผ่าน Spring (เช่นเทสต์) */
     public PerformanceService(PerformanceDao performance, MemberService members) {
+        this(performance, members, ReadCaches.disabled());
+    }
+
+    /** รับ DAO ผลงาน MemberService และ cache ของการอ่าน (dependency injection) */
+    @Autowired
+    public PerformanceService(PerformanceDao performance, MemberService members, ReadCaches caches) {
         this.performance = performance;
         this.members = members;
+        this.caches = caches;
     }
 
     /**
@@ -33,6 +43,12 @@ public class PerformanceService {
      */
     public PerformanceOverview overview(Integer recentRounds) {
         int window = PerformanceRequests.recentRounds(recentRounds);
+        // แยก cache ตามจำนวนรอบที่ขอ เพราะแต่ละค่าได้ชุดคะแนนต่างกัน
+        return caches.get(ReadCaches.Key.PERFORMANCE, "overview:" + window, () -> loadOverview(window));
+    }
+
+    /** อ่าน overview จาก Firestore จริง (เรียกเมื่อ cache ไม่มีหรือหมดอายุ) */
+    private PerformanceOverview loadOverview(int window) {
         List<CompetitionRound> rounds = performance.rounds();
         List<Integer> scoreRounds = rounds.stream().map(CompetitionRound::roundNo)
                 .skip(Math.max(0, rounds.size() - window)).toList();
@@ -53,57 +69,90 @@ public class PerformanceService {
     }
 
     /** คืนรายการรอบทั้งหมดพร้อมคะแนนเกณฑ์ผ่าน */
-    public RoundsInfo roundsInfo() { return new RoundsInfo(performance.threshold(), performance.rounds()); }
+    public RoundsInfo roundsInfo() {
+        return caches.get(ReadCaches.Key.PERFORMANCE, "rounds",
+                () -> new RoundsInfo(performance.threshold(), performance.rounds()));
+    }
 
     /** Every recorded round for one active member, oldest first. */
     public List<RoundScore> memberScores(String memberIdPath) {
-        String memberId = activeMember(memberIdPath);
-        return sorted(performance.scoresForMember(memberId).stream().map(ScoreEntry::toRoundScore).toList());
+        String memberId = PerformanceRequests.memberId(memberIdPath);
+        return caches.get(ReadCaches.Key.PERFORMANCE, "scores:" + memberId, () -> {
+            requireActiveMember(memberId);
+            return sorted(performance.scoresForMember(memberId).stream().map(ScoreEntry::toRoundScore).toList());
+        });
     }
 
     /** คืนประวัติยอดบริจาคของสมาชิกที่ยังอยู่ ถ้าไม่ใช่สมาชิกที่ยังอยู่จะ not found */
     public DonationHistory donationHistory(String memberIdPath) {
-        return performance.donationHistory(activeMember(memberIdPath));
+        String memberId = PerformanceRequests.memberId(memberIdPath);
+        return caches.get(ReadCaches.Key.PERFORMANCE, "donations:" + memberId, () -> {
+            requireActiveMember(memberId);
+            return performance.donationHistory(memberId);
+        });
     }
 
     /** สร้างรอบใหม่ ตรวจว่าเป็น ADMIN และตรวจข้อมูลที่ส่งมาก่อนบันทึก */
     public CompetitionRound createRound(UserProfile actor, Map<String, Object> body) {
         requireAdmin(actor);
-        return performance.createRound(PerformanceRequests.roundCreate(body), actor.uid());
+        CompetitionRound round = PerformanceRequests.roundCreate(body);
+        try {
+            return performance.createRound(round, actor.uid());
+        } finally {
+            caches.performanceChanged(); // ล้างแม้ล้มเหลว เพราะ timeout อาจเกิดหลัง commit แล้ว
+        }
     }
 
     /** แก้วันที่ของรอบ ตรวจว่าเป็น ADMIN และตรวจเลขรอบกับข้อมูลก่อนบันทึก */
     public CompetitionRound updateRound(UserProfile actor, String roundNoPath, Map<String, Object> body) {
         requireAdmin(actor);
         int roundNo = PerformanceRequests.roundNo(roundNoPath);
-        return performance.updateRoundDate(roundNo, PerformanceRequests.roundPatch(body), actor.uid());
+        String date = PerformanceRequests.roundPatch(body);
+        try {
+            return performance.updateRoundDate(roundNo, date, actor.uid());
+        } finally {
+            caches.performanceChanged();
+        }
     }
 
     /** บันทึกคะแนนหลายรายการของรอบนั้น ตรวจว่าเป็น ADMIN และตรวจข้อมูลก่อนบันทึก */
     public void saveScores(UserProfile actor, String roundNoPath, Map<String, Object> body) {
         requireAdmin(actor);
         int roundNo = PerformanceRequests.roundNo(roundNoPath);
-        performance.saveScores(roundNo, PerformanceRequests.scores(body), actor.uid());
+        var entries = PerformanceRequests.scores(body);
+        try {
+            performance.saveScores(roundNo, entries, actor.uid());
+        } finally {
+            caches.performanceChanged();
+        }
     }
 
     /** เพิ่มยอดบริจาคสะสมให้สมาชิก ตรวจว่าเป็น ADMIN และตรวจข้อมูลก่อนบันทึก */
     public DonationRecord addDonation(UserProfile actor, String memberIdPath, Map<String, Object> body) {
         requireAdmin(actor);
         String memberId = PerformanceRequests.memberId(memberIdPath);
-        return performance.addDonation(memberId, PerformanceRequests.donation(body), actor.uid());
+        DonationRecord donation = PerformanceRequests.donation(body);
+        try {
+            return performance.addDonation(memberId, donation, actor.uid());
+        } finally {
+            caches.performanceChanged();
+        }
     }
 
     /** บันทึกคะแนนเกณฑ์ผ่าน ตรวจว่าเป็น ADMIN และตรวจค่าก่อนบันทึก */
     public int saveThreshold(UserProfile actor, Map<String, Object> body) {
         requireAdmin(actor);
-        return performance.saveThreshold(PerformanceRequests.threshold(body), actor.uid());
+        int threshold = PerformanceRequests.threshold(body);
+        try {
+            return performance.saveThreshold(threshold, actor.uid());
+        } finally {
+            caches.performanceChanged();
+        }
     }
 
-    /** ตรวจ memberId แล้วยืนยันว่าเป็นสมาชิกที่ยังอยู่ ถ้าไม่ใช่โยน ResourceNotFoundException */
-    private String activeMember(String memberIdPath) {
-        String memberId = PerformanceRequests.memberId(memberIdPath);
+    /** ยืนยันว่าเป็นสมาชิกที่ยังอยู่ ถ้าไม่ใช่โยน ResourceNotFoundException (ผลที่ error ไม่ถูกเก็บใน cache) */
+    private void requireActiveMember(String memberId) {
         if (!performance.memberIsActive(memberId)) throw new ResourceNotFoundException();
-        return memberId;
     }
 
     /** เรียงคะแนนตามเลขรอบจากน้อยไปมาก */

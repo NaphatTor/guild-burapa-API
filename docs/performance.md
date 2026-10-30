@@ -30,7 +30,7 @@ Firestore rules stay deny-all; only the API reads and writes. Equality and `in` 
 
 Members who leave (`members.active = false`) disappear from every list; their stored history is kept. Writes for inactive members are rejected.
 
-**Read cost (estimate, not measured):** one overview load is about rounds + 6 × active members + active members × 2 + 1 documents, roughly 300 for 34 members. The Spark daily read quota (50,000) allows about 160 such loads a day; add caching if usage grows.
+**Read cost (estimate, not measured):** one overview load is about rounds + 6 × active members + active members × 2 + 1 documents, roughly 300 for 34 members. The Spark daily read quota (50,000) allows about 160 such loads a day without caching. Since 2026-10-31 the result is cached for the read-cache TTL and cleared by every admin write, see [read-cost.md](read-cost.md).
 
 ## Importing the guild sheet
 

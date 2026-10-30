@@ -109,18 +109,48 @@ class TtlCacheTest {
     @Test
     void eachChangeClearsOnlyTheListsItAffects() {
         var caches = new ReadCaches(Duration.ofMinutes(5), clock);
-        var counts = new AtomicInteger[] { new AtomicInteger(), new AtomicInteger(), new AtomicInteger() };
+        var counts = new AtomicInteger[ReadCaches.Key.values().length];
+        for (int i = 0; i < counts.length; i++) counts[i] = new AtomicInteger();
         Runnable readAll = () -> {
             for (var key : ReadCaches.Key.values())
                 caches.get(key, () -> counts[key.ordinal()].incrementAndGet());
         };
+        // Order of counts: FLOWERS, MEMBERS, INVENTORY, PERFORMANCE
         readAll.run();
         caches.seedsChanged(); readAll.run();
-        assertArrayEquals(new int[] { 1, 1, 2 }, values(counts));
+        assertArrayEquals(new int[] { 1, 2, 2, 1 }, values(counts)); // MemberSummary carries seedVersion
         caches.flowersChanged(); readAll.run();
-        assertArrayEquals(new int[] { 2, 1, 3 }, values(counts));
+        assertArrayEquals(new int[] { 2, 2, 3, 1 }, values(counts));
         caches.membersChanged(); readAll.run();
-        assertArrayEquals(new int[] { 2, 2, 4 }, values(counts));
+        assertArrayEquals(new int[] { 2, 3, 4, 2 }, values(counts));
+        caches.performanceChanged(); readAll.run();
+        assertArrayEquals(new int[] { 2, 3, 4, 3 }, values(counts));
+    }
+
+    @Test
+    void partsOfOneKeyAreCachedSeparatelyAndClearedTogether() {
+        var caches = new ReadCaches(Duration.ofMinutes(5), clock);
+        var loads = new AtomicInteger();
+        caches.get(ReadCaches.Key.PERFORMANCE, "a", loads::incrementAndGet);
+        caches.get(ReadCaches.Key.PERFORMANCE, "a", loads::incrementAndGet);
+        caches.get(ReadCaches.Key.PERFORMANCE, "b", loads::incrementAndGet);
+        assertEquals(2, loads.get());
+        caches.performanceChanged();
+        caches.get(ReadCaches.Key.PERFORMANCE, "a", loads::incrementAndGet);
+        caches.get(ReadCaches.Key.PERFORMANCE, "b", loads::incrementAndGet);
+        assertEquals(4, loads.get());
+    }
+
+    @Test
+    void tooManyPartsResetTheKeyInsteadOfGrowingWithoutLimit() {
+        var caches = new ReadCaches(Duration.ofMinutes(5), clock);
+        var loads = new AtomicInteger();
+        for (int i = 0; i < ReadCaches.MAX_PARTS; i++) caches.get(ReadCaches.Key.PERFORMANCE, i, loads::incrementAndGet);
+        caches.get(ReadCaches.Key.PERFORMANCE, 0, loads::incrementAndGet);
+        assertEquals(ReadCaches.MAX_PARTS, loads.get()); // still cached below the limit
+        caches.get(ReadCaches.Key.PERFORMANCE, "one-more", loads::incrementAndGet);
+        caches.get(ReadCaches.Key.PERFORMANCE, 0, loads::incrementAndGet);
+        assertEquals(ReadCaches.MAX_PARTS + 2, loads.get()); // the reset dropped part 0
     }
 
     private static int[] values(AtomicInteger[] counts) {

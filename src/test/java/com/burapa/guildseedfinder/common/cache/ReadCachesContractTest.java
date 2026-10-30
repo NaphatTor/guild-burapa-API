@@ -3,9 +3,14 @@ package com.burapa.guildseedfinder.common.cache;
 import com.burapa.guildseedfinder.flower.FlowerController;
 import com.burapa.guildseedfinder.inventory.InventoryController;
 import com.burapa.guildseedfinder.member.MemberController;
+import com.burapa.guildseedfinder.performance.PerformanceController;
 import org.junit.jupiter.api.Test;
 
+import java.lang.reflect.Modifier;
+import java.security.Principal;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 /**
  * ReadCaches เก็บผลชุดเดียวให้ทุกผู้ใช้ ถ้าวันหนึ่ง endpoint เหล่านี้เริ่มรับผู้ใช้หรือ parameter เข้ามากรองข้อมูล
@@ -17,5 +22,16 @@ class ReadCachesContractTest {
     void cachedListEndpointsTakeNoUserOrFilter() throws Exception {
         for (Class<?> controller : new Class<?>[] { InventoryController.class, MemberController.class, FlowerController.class })
             assertEquals(0, controller.getMethod("list").getParameterCount(), controller.getSimpleName() + ".list()");
+    }
+
+    /** PerformanceController ใช้ cache แยกตาม parameter (จำนวนรอบ, memberId) ซึ่งต้องไม่ใช่ตัวตนของผู้เรียก */
+    @Test
+    void cachedPerformanceEndpointsTakeNoCaller() {
+        for (var method : PerformanceController.class.getDeclaredMethods()) {
+            if (!Modifier.isPublic(method.getModifiers())) continue;
+            for (Class<?> type : method.getParameterTypes())
+                assertFalse(Principal.class.isAssignableFrom(type)
+                        || type.getName().startsWith("org.springframework.security"), method.getName());
+        }
     }
 }

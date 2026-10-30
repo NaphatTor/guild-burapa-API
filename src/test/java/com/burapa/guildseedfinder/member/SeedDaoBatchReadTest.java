@@ -95,6 +95,25 @@ class SeedDaoBatchReadTest {
     }
 
     @Test
+    void keepsAFlowerSwitchedOffAfterItWasSavedButRejectsAddingOne() throws Exception {
+        var kept = mock(com.google.cloud.firestore.QueryDocumentSnapshot.class);
+        when(kept.getId()).thenReturn("old");
+        var current = mock(QuerySnapshot.class);
+        when(current.getDocuments()).thenReturn(List.of(kept));
+        when(transaction.get(seeds)).thenReturn(ApiFutures.immediateFuture(current));
+        batch(flower("new", true, true));
+
+        var result = new SeedDao(firestore).save("m1", 4, List.of("old", "new"));
+
+        assertEquals(5, result.seedVersion());
+        verify(flowers, never()).document("old"); // only the added flower is validated
+        verify(flowers).document("new");
+
+        batch(flower("off", true, false));
+        assertThrows(InvalidRequestException.class, () -> new SeedDao(firestore).save("m1", 4, List.of("old", "off")));
+    }
+
+    @Test
     void emptyListNeedsNoFlowerReadAndStillBumpsOnlyWhenChanged() throws Exception {
         var result = new SeedDao(firestore).save("m1", 4, List.of());
         assertEquals(4, result.seedVersion());

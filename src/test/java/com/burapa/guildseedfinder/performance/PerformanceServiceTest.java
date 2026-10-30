@@ -103,4 +103,35 @@ class PerformanceServiceTest {
         service.addDonation(ADMIN, "m-1", Map.of("total", 6980, "recordedOn", "2026-10-25"));
         verify(dao).addDonation("m-1", new DonationRecord(6980, "2026-10-25"), "admin");
     }
+
+    @Test
+    void cachedReadsReloadOnlyAfterAnAdminWrite() {
+        var cached = new PerformanceService(dao, members,
+                new com.burapa.guildseedfinder.common.cache.ReadCaches(java.time.Duration.ofMinutes(5)));
+        when(dao.rounds()).thenReturn(List.of(new CompetitionRound(1, "2026-11-01")));
+        when(members.listActive()).thenReturn(List.of());
+        when(dao.saveThreshold(anyInt(), any())).thenReturn(250);
+
+        cached.overview(null); cached.overview(null);
+        cached.roundsInfo(); cached.roundsInfo();
+        verify(dao, times(2)).rounds(); // one load for the default window, one for roundsInfo
+        cached.overview(3);
+        verify(dao, times(3)).rounds(); // another window is cached on its own
+
+        cached.saveThreshold(ADMIN, Map.of("passThreshold", 250));
+        cached.overview(null); cached.roundsInfo();
+        verify(dao, times(5)).rounds();
+    }
+
+    @Test
+    void aDepartedMemberIsNotCachedAsFound() {
+        var cached = new PerformanceService(dao, members,
+                new com.burapa.guildseedfinder.common.cache.ReadCaches(java.time.Duration.ofMinutes(5)));
+        when(dao.memberIsActive("m-1")).thenReturn(false, true);
+        assertThrows(ResourceNotFoundException.class, () -> cached.memberScores("m-1"));
+        when(dao.scoresForMember("m-1")).thenReturn(List.of());
+        assertEquals(List.of(), cached.memberScores("m-1"));
+        assertEquals(List.of(), cached.memberScores("m-1"));
+        verify(dao, times(2)).memberIsActive("m-1");
+    }
 }

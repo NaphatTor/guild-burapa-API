@@ -60,7 +60,10 @@ public class SeedDao {
                 Set<String> current = new HashSet<>();
                 for (var document : currentDocuments) current.add(document.getId());
                 Set<String> desired = new HashSet<>(flowerIds);
-                requireActiveFlowers(transaction, desired);
+                // ตรวจเฉพาะดอกที่เพิ่มใหม่: ดอกที่ถืออยู่แล้วแต่ภายหลังถูกปิดใช้งานต้องไม่ทำให้บันทึกทั้งชุดไม่ได้
+                Set<String> added = new HashSet<>(desired);
+                added.removeAll(current);
+                requireActiveFlowers(transaction, added);
                 if (current.equals(desired)) return new SeedInventory(memberId, version, flowerIds.stream().sorted().toList());
                 for (String flowerId : current) if (!desired.contains(flowerId))
                     transaction.delete(seeds.document(flowerId));
@@ -82,7 +85,7 @@ public class SeedDao {
         }
     }
 
-    /** One batched transactional read for every requested flower instead of up to 400 sequential round trips. */
+    /** One batched transactional read for every newly added flower instead of up to 400 sequential round trips. */
     private void requireActiveFlowers(com.google.cloud.firestore.Transaction transaction, Set<String> flowerIds)
             throws InterruptedException, ExecutionException {
         if (flowerIds.isEmpty()) return;
