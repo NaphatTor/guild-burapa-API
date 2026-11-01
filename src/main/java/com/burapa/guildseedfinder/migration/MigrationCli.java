@@ -62,7 +62,7 @@ public final class MigrationCli {
             Files.createDirectories(report.getParent()); Files.writeString(report, JSON.toJson(result), StandardOpenOption.CREATE_NEW);
             System.out.println(JSON.toJson(Map.of("mode", result.get("mode"), "counts", counts, "changes", changes == null ? "not-read-offline" : changes)));
             return plan.errors() == 0 ? 0 : 2;
-        } catch (IllegalArgumentException exception) {
+        } catch (IllegalArgumentException | ArrayIndexOutOfBoundsException exception) {
             System.err.println("Migration refused: check arguments/schema/private report path or loopback Emulator 8083. No input contents are printed."); return 2;
         } catch (Exception exception) {
             System.err.println("Migration failed (details withheld). Check the local Emulator and source format. A partial apply is additive; inspect and rerun. No production fallback."); return 3;
@@ -71,9 +71,8 @@ public final class MigrationCli {
     /** อ่านไฟล์เป็น JSON แบบ strict ต้องเป็น object เดียวและไม่เกิน 10,000,000 ไบต์ */
     private static JsonObject read(Path path) throws Exception {
         if (Files.size(path) > 10_000_000) throw new IllegalArgumentException("INPUT_TOO_LARGE");
-        var reader = new JsonReader(new StringReader(Files.readString(path))); reader.setStrictness(Strictness.STRICT);
-        var value = JsonParser.parseReader(reader);
-        if (!value.isJsonObject() || reader.peek() != com.google.gson.stream.JsonToken.END_DOCUMENT) throw new IllegalArgumentException("EXPECTED_OBJECT");
+        var value = StrictJson.parse(Files.readString(path));
+        if (!value.isJsonObject()) throw new IllegalArgumentException("EXPECTED_OBJECT");
         return value.getAsJsonObject();
     }
 }

@@ -56,12 +56,12 @@ public class AdminMemberDao {
     private static MemberSummary summary(DocumentSnapshot document) {
         if (!document.exists()) throw new ResourceNotFoundException();
         var data = document.getData();
-        if (data == null || !(data.get("gameName") instanceof String name) || name.isBlank() || name.length() > 100
+        if (data == null || !(data.get("gameName") instanceof String name) || name.isBlank() || name.codePointCount(0, name.length()) > 100
                 || !(data.get("active") instanceof Boolean active)
                 || !(data.get("seedVersion") instanceof Number version) || version.longValue() < 0
                 || version.doubleValue() != version.longValue()) throw new DataUnavailableException();
         Object nickname = data.get("nickname");
-        if (nickname != null && (!(nickname instanceof String text) || text.length() > 100))
+        if (nickname != null && (!(nickname instanceof String text) || text.codePointCount(0, text.length()) > 100))
             throw new DataUnavailableException();
         return new MemberSummary(document.getId(), name, (String) nickname, active, version.longValue());
     }

@@ -8,6 +8,7 @@
 // `api(method, path, body)` returns `{ status, body }`. The caller supplies the signed-in ADMIN session.
 
 const ROUND_WINDOW = 100000;
+const SCORE_BATCH = 200;
 
 export function planImport(payload, state) {
   const plan = { createRounds: [], scoreWrites: {}, donationWrites: [], skipped: [], refusals: [] };
@@ -36,15 +37,23 @@ export function planImport(payload, state) {
     if (blockedRounds.has(roundNo)) continue;
     const have = state.scoreOwners[roundNo] || new Set();
     const missing = [];
+    const seenInRound = new Set();
     for (const entry of entries) {
+      // The API rejects a repeated member inside one PUT after the round is already created, so refuse before any write.
+      if (seenInRound.has(entry.memberId)) plan.refusals.push({ code: 'DUPLICATE_SCORE_MEMBER', roundNo, memberId: entry.memberId });
+      seenInRound.add(entry.memberId);
       if (have.has(entry.memberId)) plan.skipped.push({ kind: 'score', roundNo, memberId: entry.memberId, reason: 'SCORE_ALREADY_RECORDED' });
       else missing.push(entry);
     }
     if (missing.length) plan.scoreWrites[roundNo] = missing;
   }
   for (const [memberId, records] of Object.entries(payload.donations || {})) {
-    if ((state.donationCounts[memberId] || 0) > 0) {
-      plan.skipped.push({ kind: 'donation', memberId, reason: 'MEMBER_ALREADY_HAS_DONATION_DATA', snapshots: records.length });
+    const existing = state.donationCounts[memberId] || 0;
+    if (existing > 0) {
+      // Never overwrite or top up existing data. But if fewer snapshots are stored than the payload holds, an earlier
+      // run probably stopped half way: say so loudly instead of reporting an ordinary skip, so a human can repair it.
+      const reason = existing < records.length ? 'MEMBER_DONATION_DATA_INCOMPLETE' : 'MEMBER_ALREADY_HAS_DONATION_DATA';
+      plan.skipped.push({ kind: 'donation', memberId, reason, snapshots: records.length, stored: existing });
       continue;
     }
     const dates = new Set();
@@ -111,13 +120,25 @@ export async function runImport(api, payload, options = {}) {
   if (plan.refusals.length || !options.apply) return { summary, state };
   if (options.confirm !== 'WRITE-NEW-ONLY') throw new Error('CONFIRM_REQUIRED');
 
+  const lateBlockedRounds = new Set();
   for (const round of plan.createRounds) {
     const result = await api('POST', '/admin/performance/rounds', round);
     if (result.status === 201) summary.written.rounds++;
-    else if (result.status === 409) summary.problems.push({ step: 'round', roundNo: round.roundNo, status: 409, note: 'already existed, left alone' });
+    else if (result.status === 409) {
+      summary.problems.push({ step: 'round', roundNo: round.roundNo, status: 409, note: 'already existed, left alone' });
+      // Someone created it between the read and now: write scores into it only when its date is the payload date.
+      const current = await api('GET', '/performance/rounds');
+      if (current.status !== 200) { summary.problems.push({ step: 'round-recheck', roundNo: round.roundNo, status: current.status }); return { summary, state }; }
+      const found = current.body.rounds.find((item) => item.roundNo === round.roundNo);
+      if (!found || found.date !== round.date) {
+        lateBlockedRounds.add(String(round.roundNo));
+        summary.problems.push({ step: 'round', roundNo: round.roundNo, note: 'date differs from payload, its scores left alone' });
+      }
+    }
     else { summary.problems.push({ step: 'round', roundNo: round.roundNo, status: result.status }); return { summary, state }; }
   }
   for (const [roundNo, entries] of Object.entries(plan.scoreWrites)) {
+    if (lateBlockedRounds.has(roundNo)) continue;
     // Re-read the owners right before writing so a score added in the meantime is never replaced.
     const fresh = await api('GET', '/performance?recentRounds=' + ROUND_WINDOW);
     if (fresh.status !== 200) { summary.problems.push({ step: 'recheck', roundNo, status: fresh.status }); return { summary, state }; }
@@ -126,9 +147,13 @@ export async function runImport(api, payload, options = {}) {
     const safe = entries.filter((entry) => !owners.has(entry.memberId));
     if (safe.length !== entries.length) summary.problems.push({ step: 'scores', roundNo, note: 'score appeared meanwhile, left alone', count: entries.length - safe.length });
     if (!safe.length) continue;
-    const result = await api('PUT', '/admin/performance/rounds/' + roundNo + '/scores', { entries: safe });
-    if (result.status === 204) summary.written.scores += safe.length;
-    else { summary.problems.push({ step: 'scores', roundNo, status: result.status }); return { summary, state }; }
+    // The API takes at most 200 entries per request (same batch size as the CLI).
+    for (let from = 0; from < safe.length; from += SCORE_BATCH) {
+      const chunk = safe.slice(from, from + SCORE_BATCH);
+      const result = await api('PUT', '/admin/performance/rounds/' + roundNo + '/scores', { entries: chunk });
+      if (result.status === 204) summary.written.scores += chunk.length;
+      else { summary.problems.push({ step: 'scores', roundNo, status: result.status }); return { summary, state }; }
+    }
   }
   const checked = new Set();
   const blocked = new Set();

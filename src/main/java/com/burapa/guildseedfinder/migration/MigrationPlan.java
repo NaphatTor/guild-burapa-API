@@ -66,8 +66,10 @@ public final class MigrationPlan {
     private String gameName(JsonObject object, String path) {
         String value = string(object, "gameName", path, false);
         if (value == null) return null;
-        value = Normalizer.normalize(value, Normalizer.Form.NFC).trim();
-        if (value.isBlank() || value.length() > 100) { error("INVALID_GAME_NAME", path); return null; }
+        value = Normalizer.normalize(value, Normalizer.Form.NFC);
+        try { value = FlowerName.stripInvisible(value).replace((char) 0xA0, ' ').strip(); }
+        catch (RuntimeException exception) { error("INVALID_GAME_NAME", path); return null; }
+        if (value.isBlank() || value.codePointCount(0, value.length()) > 100) { error("INVALID_GAME_NAME", path); return null; }
         return value;
     }
     /** ตรวจว่า id ใช้ได้ (ตัวอักษร ตัวเลข . _ - ยาวไม่เกิน 1500 และไม่ใช่ . หรือ ..) */
@@ -88,7 +90,7 @@ public final class MigrationPlan {
             var object = row.getAsJsonObject(); fields(object, Set.of("legacyId", "gameName", "nickname", "active"), pointer);
             String name = gameName(object, pointer), legacy = string(object, "legacyId", pointer, false);
             String nickname = string(object, "nickname", pointer, true);
-            if (nickname != null) { nickname = nickname.trim(); if (nickname.length() > 100) error("INVALID_NICKNAME", pointer); if (nickname.isEmpty()) nickname = null; }
+            if (nickname != null) { nickname = nickname.strip(); if (nickname.codePointCount(0, nickname.length()) > 100) error("INVALID_NICKNAME", pointer); if (nickname.isEmpty()) nickname = null; }
             var flag = object.get("active");
             if (flag == null || !flag.isJsonPrimitive() || !flag.getAsJsonPrimitive().isBoolean()) { error("EXPECTED_BOOLEAN_ACTIVE", pointer); continue; }
             if (name == null || legacy == null || legacy.isBlank()) { error("INVALID_MEMBER_IDENTITY", pointer); continue; }
@@ -112,7 +114,7 @@ public final class MigrationPlan {
         if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) { error("EXPECTED_FLOWER_NAME", path); return null; }
         String raw = value.getAsString(), normalized;
         try { normalized = FlowerName.normalize(raw); } catch (RuntimeException exception) { error("INVALID_FLOWER_NAME", path); return null; }
-        String clean = Normalizer.normalize(raw, Normalizer.Form.NFC).strip().replaceAll("(?U)\\s+", " ");
+        String clean = FlowerName.display(raw);
         String id = FlowerName.id(normalized);
         if (flowers.containsKey(id)) { if (!fromSeeds) duplicate("flowers", path); }
         else { flowers.put(id, new Flower(id, clean, normalized)); if (fromSeeds) warn("SEED_FLOWER_ADDED_TO_CATALOG", path); }

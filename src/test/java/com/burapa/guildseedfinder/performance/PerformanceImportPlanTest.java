@@ -64,6 +64,57 @@ class PerformanceImportPlanTest {
     }
 
     @Test
+    void roundNumbersOutsideTheReadableRangeAreErrorsNotWrittenData() {
+        for (String bad : List.of("คะแนน รอบ 0", "คะแนน รอบ 100001")) {
+            var plan = PerformanceImportPlan.parse(MASTER.replace("คะแนน รอบ 3", bad), DONATIONS,
+                    new PerformanceImportPlan.Mapping(members("alpha-id", "beta-id"), COLUMNS));
+            assertTrue(plan.issues.stream().anyMatch(issue -> issue.code().equals("ROUND_NO_OUT_OF_RANGE")), bad + " " + plan.issues);
+            assertFalse(plan.rounds.keySet().stream().anyMatch(no -> no < 1 || no > 100_000), bad);
+        }
+        var edge = PerformanceImportPlan.parse(MASTER.replace("คะแนน รอบ 3", "คะแนน รอบ 100000"), DONATIONS,
+                new PerformanceImportPlan.Mapping(members("alpha-id", "beta-id"), COLUMNS));
+        assertTrue(edge.issues.stream().noneMatch(issue -> issue.code().equals("ROUND_NO_OUT_OF_RANGE")), edge.issues.toString());
+    }
+
+    @Test
+    void scoresAndDonationsAboveWhatTheApiAcceptsAreErrors() {
+        var tooHighScore = PerformanceImportPlan.parse(MASTER.replace("\"1,098\"", "10000001"), DONATIONS,
+                new PerformanceImportPlan.Mapping(members("alpha-id", "beta-id"), COLUMNS));
+        assertTrue(tooHighScore.issues.stream().anyMatch(issue -> issue.code().equals("SCORE_CELL_UNREADABLE")), tooHighScore.issues.toString());
+        var edgeScore = PerformanceImportPlan.parse(MASTER.replace("\"1,098\"", "10000000"), DONATIONS,
+                new PerformanceImportPlan.Mapping(members("alpha-id", "beta-id"), COLUMNS));
+        assertEquals(0, edgeScore.errors(), edgeScore.issues.toString());
+        var tooHighDonation = PerformanceImportPlan.parse(MASTER, DONATIONS.replace("\"6,650\"", "1000000000001"),
+                new PerformanceImportPlan.Mapping(members("alpha-id", "beta-id"), COLUMNS));
+        assertTrue(tooHighDonation.issues.stream().anyMatch(issue -> issue.code().equals("DONATION_CELL_UNREADABLE")), tooHighDonation.issues.toString());
+    }
+
+    @Test
+    void sameRoundNumberInTwoColumnsIsAnErrorNotASilentOverwrite() {
+        var plan = PerformanceImportPlan.parse(MASTER.replace("คะแนน รอบ 2", "คะแนน รอบ 1"), DONATIONS,
+                new PerformanceImportPlan.Mapping(members("alpha-id", "beta-id"), COLUMNS));
+        assertTrue(plan.issues.stream().anyMatch(issue -> issue.code().equals("DUPLICATE_ROUND_COLUMN")), plan.issues.toString());
+    }
+
+    @Test
+    void donationTabStatusCannotOverrideMasterForADepartedMember() {
+        // Master says Fixture Alpha left; the donation tab still says ปกติ. Master wins, so no donation is imported.
+        var plan = PerformanceImportPlan.parse(MASTER.replace("1,13,Fixture Alpha,ปกติ", "1,13,Fixture Alpha,ออก/พ้นสภาพ"), DONATIONS,
+                new PerformanceImportPlan.Mapping(members("alpha-id", "beta-id"), COLUMNS));
+        assertNull(plan.donations.get("alpha-id"));
+        assertEquals(List.of(new DonationRecord(70, "2026-10-25")), plan.donations.get("beta-id"));
+    }
+
+    @Test
+    void headerWithNonBreakingSpaceIsStillRecognised() {
+        String nbsp = String.valueOf((char) 0xA0);
+        var plan = PerformanceImportPlan.parse(MASTER.replace("คะแนน รอบ 2", "คะแนน" + nbsp + "รอบ 2"), DONATIONS,
+                new PerformanceImportPlan.Mapping(members("alpha-id", "beta-id"), COLUMNS));
+        assertEquals(0, plan.errors(), plan.issues.toString());
+        assertTrue(plan.rounds.containsKey(2), plan.rounds.toString());
+    }
+
+    @Test
     void donationsAreDatedSnapshotsNeverSummedAndConflictsAreErrors() {
         var plan = PerformanceImportPlan.parse(MASTER, DONATIONS, new PerformanceImportPlan.Mapping(members("alpha-id", "beta-id"), COLUMNS));
         assertEquals(List.of(new DonationRecord(3110, "2026-10-04"), new DonationRecord(4920, "2026-10-11"), new DonationRecord(6650, "2026-10-25")),

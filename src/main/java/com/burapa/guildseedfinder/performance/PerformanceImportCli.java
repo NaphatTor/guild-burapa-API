@@ -59,11 +59,12 @@ public final class PerformanceImportCli {
             var plan = PerformanceImportPlan.parse(read(master), donations == null ? null : read(donations), mapping(readJson(mappingFile)));
             if (payload != null && plan.errors() == 0) writePayload(plan, privateReport(payload));
             Map<String, Object> changes = null;
+            boolean applied = false;
             if (emulator && plan.errors() == 0) {
                 try (var db = MigrationStore.connect(System.getenv("FIRESTORE_EMULATOR_HOST"))) {
                     var dao = new PerformanceDao(db);
                     changes = inspect(plan, dao);
-                    if (apply && plan.errors() == 0) changes = apply(plan, dao);
+                    if (apply && plan.errors() == 0) { changes = apply(plan, dao); applied = true; }
                 }
             }
             var counts = new LinkedHashMap<String, Object>();
@@ -73,7 +74,7 @@ public final class PerformanceImportCli {
             counts.put("errors", plan.errors()); counts.put("warnings", plan.issues.size() - plan.errors());
             var result = new LinkedHashMap<String, Object>();
             result.put("schemaVersion", 1); result.put("generatedAt", Instant.now().toString());
-            result.put("mode", apply ? "emulator-apply" : emulator ? "emulator-dry-run" : "offline-dry-run");
+            result.put("mode", applied ? "emulator-apply" : apply ? "apply-skipped" : emulator ? "emulator-dry-run" : "offline-dry-run");
             result.put("counts", counts); result.put("changes", changes); result.put("sheetThreshold", plan.sheetThreshold);
             result.put("rounds", plan.rounds.values()); result.put("issues", plan.issues);
             result.put("importedNames", plan.importedNames); result.put("skippedDeparted", plan.skippedDeparted);
@@ -210,10 +211,8 @@ public final class PerformanceImportCli {
 
     /** อ่านไฟล์เป็น JSON แบบ strict ต้องเป็น object เดียว ไม่เช่นนั้นโยน EXPECTED_OBJECT */
     private static JsonObject readJson(Path path) throws Exception {
-        var reader = new JsonReader(new StringReader(read(path)));
-        reader.setStrictness(Strictness.STRICT);
-        var value = JsonParser.parseReader(reader);
-        if (!value.isJsonObject() || reader.peek() != com.google.gson.stream.JsonToken.END_DOCUMENT) throw new IllegalArgumentException("EXPECTED_OBJECT");
+        var value = com.burapa.guildseedfinder.migration.StrictJson.parse(read(path));
+        if (!value.isJsonObject()) throw new IllegalArgumentException("EXPECTED_OBJECT");
         return value.getAsJsonObject();
     }
 }

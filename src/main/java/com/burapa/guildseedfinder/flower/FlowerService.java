@@ -31,8 +31,7 @@ public class FlowerService {
     /** ตรวจและ normalize ชื่อ แล้วสร้างดอกไม้ใหม่ผ่าน DAO */
     public FlowerSummary create(String rawName, String uid) {
         String normalized = FlowerName.normalize(rawName);
-        String name = java.text.Normalizer.normalize(rawName, java.text.Normalizer.Form.NFC)
-                .strip().replaceAll("(?U)\\s+", " ");
+        String name = FlowerName.display(rawName);
         if (uid == null || uid.isBlank()) throw new InvalidRequestException();
         try {
             return flowers.create(name, normalized, FlowerName.id(normalized), uid);
@@ -44,8 +43,7 @@ public class FlowerService {
     /** ADMIN-only path (enforced by the controller): re-enable a flower an administrator previously deactivated. */
     public Optional<FlowerSummary> reactivateInactive(String rawName, String uid) {
         String normalized = FlowerName.normalize(rawName);
-        String name = java.text.Normalizer.normalize(rawName, java.text.Normalizer.Form.NFC)
-                .strip().replaceAll("(?U)\\s+", " ");
+        String name = FlowerName.display(rawName);
         if (uid == null || uid.isBlank()) throw new InvalidRequestException();
         try {
             return flowers.reactivateInactive(name, normalized, FlowerName.id(normalized));

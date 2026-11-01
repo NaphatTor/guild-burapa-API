@@ -71,10 +71,12 @@ public final class ProductionMigrationCli {
 
     /** อ่านไฟล์ starter เป็นแผน ต้องไม่มี error/warning/ซ้ำ และมี 13 สมาชิก 65 ดอกไม้ 79 seed พอดี */
     static MigrationPlan readStarter(Options options) throws Exception {
-        var reader = new JsonReader(new StringReader(Files.readString(options.input())));
-        reader.setStrictness(Strictness.STRICT);
-        var value = JsonParser.parseReader(reader);
-        if (!value.isJsonObject() || reader.peek() != JsonToken.END_DOCUMENT) throw new IllegalArgumentException();
+        // Hash the exact bytes that are parsed, so a file swapped after the first check in parse() cannot slip through.
+        byte[] bytes = Files.readAllBytes(options.input());
+        if (!options.sha256().equals(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes))))
+            throw new IllegalArgumentException("SOURCE_HASH_MISMATCH");
+        var value = StrictJson.parse(new String(bytes, java.nio.charset.StandardCharsets.UTF_8));
+        if (!value.isJsonObject()) throw new IllegalArgumentException();
         // Same stable member/flower mapping as the confirmed Emulator import; no inferred remapping.
         var plan = MigrationPlan.parse(List.of(value.getAsJsonObject()), Map.of());
         if (plan.errors() != 0 || plan.warnings() != 0 || plan.duplicates.values().stream().anyMatch(n -> n != 0)

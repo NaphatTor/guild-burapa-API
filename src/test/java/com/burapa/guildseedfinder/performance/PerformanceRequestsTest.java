@@ -12,6 +12,13 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class PerformanceRequestsTest {
     @Test
+    void dateAcceptsOnlyFourDigitYearIsoDates() {
+        assertEquals("2026-09-20", PerformanceRequests.date("2026-09-20"));
+        for (String bad : new String[] {"+10000-01-01", "-0001-01-01", "12026-01-01", "2026-9-2", "2026-02-30"})
+            assertThrows(InvalidRequestException.class, () -> PerformanceRequests.date(bad), bad);
+    }
+
+    @Test
     void roundNeedsNumberAndRealIsoDate() {
         assertEquals(new CompetitionRound(7, "2026-11-01"), PerformanceRequests.roundCreate(Map.of("roundNo", 7, "date", "2026-11-01")));
         assertEquals(new CompetitionRound(8, "2026-11-08"), PerformanceRequests.roundCreate(Map.of("roundNo", 8.0, "date", "2026-11-08")));

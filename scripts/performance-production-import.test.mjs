@@ -120,6 +120,17 @@ test('existing scores, rounds and donations are never overwritten or deleted', a
   assert.equal(summary.written.scores, 4);
 });
 
+test('a member whose earlier run stopped half way is reported as incomplete, never topped up or hidden', async () => {
+  const { api, db } = fakeApi({
+    donations: { m1: { latest: { total: 100, recordedOn: '2026-10-04' }, updates: [] } },
+  });
+  const { summary } = await runImport(api, payload(), OPTIONS);
+  const skip = summary.skipped.find((s) => s.memberId === 'm1' && s.kind === 'donation');
+  assert.equal(skip.reason, 'MEMBER_DONATION_DATA_INCOMPLETE');
+  assert.equal(skip.stored, 1);
+  assert.equal(db.donations.get('m1').updates.length, 0, 'nothing is written on top of existing data');
+});
+
 test('a round that exists with another date is left alone with its scores', async () => {
   const { api, db } = fakeApi({ rounds: { 1: '2026-01-01' } });
   const { summary } = await runImport(api, payload(), OPTIONS);
@@ -167,4 +178,24 @@ test('a score that appears between the read and the write is not replaced', asyn
 test('planImport is pure: same input, same plan', () => {
   const state = { activeMemberIds: ['m1', 'm2', 'm3'], rounds: [], scoreOwners: {}, donationCounts: {} };
   assert.deepEqual(planImport(payload(), state), planImport(payload(), state));
+});
+
+test('a member repeated inside one round refuses the run before any write', async () => {
+  const { api, calls } = fakeApi();
+  const bad = payload();
+  const round = Object.keys(bad.scores)[0];
+  bad.scores[round].push({ ...bad.scores[round][0] });
+  const { summary } = await runImport(api, bad, OPTIONS);
+  assert.ok(summary.refusals.some((r) => r.code === 'DUPLICATE_SCORE_MEMBER'));
+  assert.equal(writes(calls).length, 0);
+});
+
+test('scores are sent in batches of at most 200', async () => {
+  const members = Array.from({ length: 450 }, (_, i) => ({ memberId: 'x' + i, active: true }));
+  const { api, calls } = fakeApi({ members });
+  const big = { rounds: [{ roundNo: 1, date: '2026-09-20' }], scores: { 1: members.map((m) => ({ memberId: m.memberId, kind: 'SCORE', score: 1 })) }, donations: {} };
+  const { summary } = await runImport(api, big, OPTIONS);
+  const puts = calls.filter((c) => c.method === 'PUT');
+  assert.deepEqual(puts.map((c) => c.body.entries.length), [200, 200, 50]);
+  assert.equal(summary.written.scores, 450);
 });

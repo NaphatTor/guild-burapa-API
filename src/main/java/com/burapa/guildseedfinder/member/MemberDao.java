@@ -34,14 +34,14 @@ public class MemberDao {
     private static MemberSummary map(DocumentSnapshot document) {
         var data = document.getData();
         if (data == null || !(data.get("gameName") instanceof String gameName)
-                || gameName.isBlank() || gameName.length() > 100
+                || gameName.isBlank() || gameName.codePointCount(0, gameName.length()) > 100
                 || !(data.get("active") instanceof Boolean active) || !active
                 || !(data.get("seedVersion") instanceof Number version)
                 || version.longValue() < 0 || version.doubleValue() != version.longValue()) {
             throw new DataUnavailableException();
         }
         var nickname = data.get("nickname");
-        if (nickname != null && (!(nickname instanceof String) || ((String) nickname).length() > 100))
+        if (nickname != null && (!(nickname instanceof String) || ((String) nickname).codePointCount(0, ((String) nickname).length()) > 100))
             throw new DataUnavailableException();
         return new MemberSummary(document.getId(), gameName, (String) nickname, true, version.longValue());
     }

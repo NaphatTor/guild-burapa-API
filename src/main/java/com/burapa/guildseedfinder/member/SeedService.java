@@ -38,7 +38,7 @@ public class SeedService {
             throw new InvalidRequestException();
         var unique = new HashSet<String>();
         for (String flowerId : request.flowerIds()) {
-            if (flowerId == null || !flowerId.matches("[A-Za-z0-9_-]{1,1500}") || !unique.add(flowerId))
+            if (flowerId == null || !flowerId.matches("[A-Za-z0-9_-]{1,1500}") || !com.burapa.guildseedfinder.common.firebase.DocumentIds.usable(flowerId) || !unique.add(flowerId))
                 throw new InvalidRequestException();
         }
         try {
@@ -50,7 +50,7 @@ public class SeedService {
 
     /** ตรวจรูปแบบ memberId ถ้าไม่ถูกต้องโยน InvalidRequestException */
     private static void validateMemberId(String memberId) {
-        if (memberId == null || !memberId.matches("[A-Za-z0-9._-]{1,1500}"))
+        if (memberId == null || !memberId.matches("[A-Za-z0-9._-]{1,1500}") || !com.burapa.guildseedfinder.common.firebase.DocumentIds.usable(memberId))
             throw new InvalidRequestException();
     }
 }

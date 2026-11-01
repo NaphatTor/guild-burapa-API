@@ -79,6 +79,30 @@ class AdminRequestsTest {
     }
 
     @Test
+    void unicodeWhitespaceNameIsRefusedSoTheReadSideNeverSeesABlankGameName() {
+        // Characters are built from code points so no invisible or control character lives in this source file.
+        String ideographic = String.valueOf((char) 0x3000), nbsp = String.valueOf((char) 0xA0), zwsp = String.valueOf((char) 0x200B);
+        String bom = String.valueOf((char) 0xFEFF), bell = String.valueOf((char) 7), nul = String.valueOf((char) 0);
+        for (String invisible : new String[] {ideographic, nbsp + ideographic, zwsp, bom, bell + nul}) {
+            assertThrows(InvalidRequestException.class, () -> AdminRequests.memberCreate(Map.of("gameName", invisible)));
+            assertThrows(InvalidRequestException.class, () -> AdminRequests.memberPatch(Map.of("gameName", invisible)));
+        }
+        assertEquals("Player", AdminRequests.memberCreate(Map.of("gameName", ideographic + "Player" + ideographic)).gameName());
+        assertEquals("Player", AdminRequests.memberCreate(Map.of("gameName", zwsp + "Player" + nbsp)).gameName());
+        assertNull(AdminRequests.memberCreate(Map.of("gameName", "Player", "nickname", ideographic)).nickname());
+    }
+
+    @Test
+    void namesAreCountedInCharactersNotUtf16UnitsAndReservedIdsAreRefused() {
+        String emoji = new StringBuilder().appendCodePoint(0x1F338).toString();
+        assertEquals(100, AdminRequests.memberCreate(Map.of("gameName", emoji.repeat(100))).gameName().codePointCount(0, emoji.repeat(100).length()));
+        assertThrows(InvalidRequestException.class, () -> AdminRequests.memberCreate(Map.of("gameName", emoji.repeat(101))));
+        assertThrows(InvalidRequestException.class, () -> AdminRequests.memberId("__x__"));
+        assertThrows(InvalidRequestException.class, () -> AdminRequests.uid("__x__"));
+        assertEquals("member-1", AdminRequests.memberId("member-1"));
+    }
+
+    @Test
     void pathValidationRefusesMalformedDocumentIds() {
         for (String path : new String[]{"../x", "/", ".", "..", ""}) {
             assertThrows(InvalidRequestException.class, () -> AdminRequests.memberId(path));

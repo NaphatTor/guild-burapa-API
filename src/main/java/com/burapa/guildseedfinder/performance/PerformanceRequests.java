@@ -109,6 +109,7 @@ final class PerformanceRequests {
     /** ตรวจว่าเป็นวันที่ yyyy-MM-dd ที่มีจริง แล้วคืนเป็นข้อความ */
     static String date(Object value) {
         if (!(value instanceof String text)) throw new InvalidRequestException();
+        if (!text.matches("\\d{4}-\\d{2}-\\d{2}")) throw new InvalidRequestException(); // no sign, no 5-digit year
         try { return LocalDate.parse(text, ISO).toString(); }
         catch (DateTimeParseException exception) { throw new InvalidRequestException(); }
     }

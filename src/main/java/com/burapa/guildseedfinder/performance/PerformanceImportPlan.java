@@ -28,6 +28,7 @@ public final class PerformanceImportPlan {
     public final List<Issue> issues = new ArrayList<>();
     public Integer sheetThreshold;
     private final java.util.Set<String> masterNames = new java.util.HashSet<>();
+    private final Map<String, String> masterStatus = new java.util.HashMap<>();
     private final java.util.Set<String> ignoredDonationColumns = new java.util.HashSet<>();
 
     static final String NAME_HEADER = "ชื่อสมาชิกปัจจุบัน";
@@ -95,7 +96,10 @@ public final class PerformanceImportPlan {
         var roundColumns = new LinkedHashMap<Integer, Integer>();
         for (int c = 0; c < header.size(); c++) {
             Matcher matcher = ROUND_HEADER.matcher(header.get(c));
-            if (matcher.matches()) roundColumns.put(c, Integer.parseInt(matcher.group(1)));
+            if (!matcher.matches()) continue;
+            int headerRound = Integer.parseInt(matcher.group(1));
+            if (roundColumns.containsValue(headerRound)) error("DUPLICATE_ROUND_COLUMN", "รอบ " + headerRound);
+            else roundColumns.put(c, headerRound);
         }
         var masterDonationColumns = donationColumnIndexes(header, donationColumns);
         // A round becomes part of the import only when its column has a date or at least one value.
@@ -105,6 +109,8 @@ public final class PerformanceImportPlan {
             boolean hasValue = false;
             for (int r = headerIndex + 1; r < rows.size(); r++) if (column < rows.get(r).size() && !normalize(rows.get(r).get(column)).isEmpty()) hasValue = true;
             if (rawDate.isEmpty() && !hasValue) continue;
+            // ฝั่งอ่าน (PerformanceDao.round) รับเลขรอบ 1 ถึง MAX_ROUND_NO เท่านั้น เขียนเกินช่วงแล้ว endpoint จะตอบ 503 ทั้งชุด
+            if (roundNo < 1 || roundNo > PerformanceRequests.MAX_ROUND_NO) { error("ROUND_NO_OUT_OF_RANGE", "รอบ " + roundNo); continue; }
             String date = sheetDate(rawDate);
             if (date == null) { error("ROUND_DATE_UNREADABLE", "รอบ " + roundNo); continue; }
             rounds.put(roundNo, new CompetitionRound(roundNo, date));
@@ -118,6 +124,7 @@ public final class PerformanceImportPlan {
             if (!seen.add(name)) { error("DUPLICATE_SHEET_NAME", name); continue; }
             masterNames.add(name);
             String status = statusColumn >= 0 && statusColumn < row.size() ? normalize(row.get(statusColumn)) : "";
+            masterStatus.put(name, status);
             String memberId = target(name, status, members);
             if (memberId == null) continue;
             importedNames.add(name);
@@ -148,7 +155,10 @@ public final class PerformanceImportPlan {
             if (name.isEmpty() || status.isEmpty()) continue; // blank separator rows between active and departed members
             // Status comes from Master; a donation row whose name is not in Master is reported, never guessed.
             if (!masterNames.contains(name)) { warn("DONATION_NAME_NOT_IN_MASTER", name); continue; }
-            String memberId = target(name, status, members);
+            // Departed or unknown-status members were already reported (or skipped) from Master, so they are skipped here quietly.
+            String masterState = masterStatus.get(name);
+            if (!"ปกติ".equals(masterState) && !"สมาชิกใหม่".equals(masterState)) continue;
+            String memberId = members.get(name);
             if (memberId != null) addDonations(memberId, name, row, columns);
         }
     }
@@ -183,7 +193,7 @@ public final class PerformanceImportPlan {
         for (var entry : columns.entrySet()) {
             String cell = entry.getKey() < row.size() ? normalize(row.get(entry.getKey())).replace(",", "") : "";
             if (cell.isEmpty() || cell.equals("-")) continue;
-            if (!cell.matches("\\d{1,13}")) { error("DONATION_CELL_UNREADABLE", name); continue; }
+            if (!cell.matches("\\d{1,13}") || Long.parseLong(cell) > PerformanceRequests.MAX_DONATION) { error("DONATION_CELL_UNREADABLE", name); continue; }
             String date;
             try { date = PerformanceRequests.date(entry.getValue()); } catch (InvalidRequestException exception) { continue; }
             var record = new DonationRecord(Long.parseLong(cell), date);
@@ -202,7 +212,7 @@ public final class PerformanceImportPlan {
         if (cell.equals("-") || cell.equals("–")) return new PerformanceRequests.ScoreWrite(memberId, ScoreKind.ABSENT, null);
         if (cell.equals("ไม่มีคะแนน")) return new PerformanceRequests.ScoreWrite(memberId, ScoreKind.NO_SCORE, null);
         String digits = cell.replace(",", "");
-        if (!digits.matches("\\d{1,8}")) return INVALID;
+        if (!digits.matches("\\d{1,8}") || Integer.parseInt(digits) > PerformanceRequests.MAX_SCORE) return INVALID;
         return new PerformanceRequests.ScoreWrite(memberId, ScoreKind.SCORE, Integer.parseInt(digits));
     }
 
@@ -227,7 +237,7 @@ public final class PerformanceImportPlan {
 
     /** จัดข้อความให้เป็นรูปมาตรฐาน (NFC ยุบช่องว่าง ตัดหัวท้าย) null เป็นข้อความว่าง */
     static String normalize(String value) {
-        return value == null ? "" : Normalizer.normalize(value, Normalizer.Form.NFC).replaceAll("\\s+", " ").trim();
+        return value == null ? "" : Normalizer.normalize(value, Normalizer.Form.NFC).replaceAll("(?U)\\s+", " ").strip();
     }
 
     /** บันทึก issue ระดับ error ถ้ายังไม่มี issue เดียวกัน */

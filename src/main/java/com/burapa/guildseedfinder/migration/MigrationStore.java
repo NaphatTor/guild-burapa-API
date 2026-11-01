@@ -43,7 +43,7 @@ public final class MigrationStore {
             if (!document.exists()) newMembers++;
             else {
                 version(document);
-                if (!(document.get("gameName") instanceof String name) || name.isBlank() || name.length() > 100
+                if (!(document.get("gameName") instanceof String name) || name.isBlank() || name.codePointCount(0, name.length()) > 100
                   || !(document.get("active") instanceof Boolean) || (document.get("nickname") != null && !(document.get("nickname") instanceof String)))
                     plan.error("INVALID_EXISTING_MEMBER", "members");
                 if (!Objects.equals(document.get("gameName"), member.gameName()) && !member.mapped()) plan.error("MEMBER_ID_IDENTITY_CONFLICT", "members");

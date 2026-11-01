@@ -52,7 +52,7 @@ Errors use the existing `{"error":{"code":"...","message":"..."}}` envelope:
 `401 AUTHENTICATION_REQUIRED`, `403 ACCESS_DENIED`, `400 INVALID_REQUEST`, `404 NOT_FOUND`, `409 CONFLICT`, `503 DATA_UNAVAILABLE`.
 SDK exception messages, rejected password values, and raw request bodies are not included in error responses.
 
-`mvn clean verify` passed with Java 24.0.1 and Maven 3.9.12: 49 tests passed, no failures/errors, and one live credential smoke test skipped.
+`mvn clean verify` passed with Java 24.0.1 and Maven 3.9.12: 49 tests passed, no failures/errors, and one live credential smoke test skipped. This is the Phase 2C record only; the current `pom.xml` Enforcer requires Java 25 (`[25,26)`) and rejects Java 24.
 The Phase 2C tests cover validation, all five routes' ADMIN restrictions, service provisioning order and failure handling, DAO transaction callbacks, SDK error mapping, and response redaction using mocks/test doubles. They do not validate live Firebase access or Emulator transaction concurrency.
 Subsequent Phase 3 local integration separately exercised all five Admin operations against Auth/Firestore emulators, including ADMIN/MEMBER restrictions, nullable PATCH, duplicate conflicts and reset-password 204. No Firebase production or live credential check was used. The Angular Admin page now calls these services; its guard/validation/success/error and async DOM rendering are covered by frontend tests. These checks do not establish production readiness.
 Maven Central was selected with temporary per-command `-gs`/`-s` settings because the configured global mirror is unreachable. Global Maven settings were unchanged and temporary settings were removed.
