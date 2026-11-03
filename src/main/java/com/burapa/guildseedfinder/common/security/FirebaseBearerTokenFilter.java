@@ -53,9 +53,13 @@ public class FirebaseBearerTokenFilter extends OncePerRequestFilter {
         try {
             String uid = verifier.verifyUid(header.substring(7));
             if (uid == null || uid.isBlank()) throw new org.springframework.security.authentication.BadCredentialsException("Missing UID");
-            var profile = profiles.requireActive(uid);
-            var authentication = UsernamePasswordAuthenticationToken.authenticated(profile, null,
-                    List.of(new SimpleGrantedAuthority("ROLE_" + profile.role().name())));
+            // Only onboarding may be reached before an active application profile exists.
+            // This identity has no application roles and cannot authorize inventory or admin requests.
+            boolean onboarding = request.getRequestURI().equals(request.getContextPath() + "/api/v1/auth/registration")
+                    && (request.getMethod().equals("GET") || request.getMethod().equals("POST"));
+            var profile = onboarding ? null : profiles.requireActive(uid);
+            var authentication = UsernamePasswordAuthenticationToken.authenticated(onboarding ? uid : profile, null,
+                    onboarding ? List.of() : List.of(new SimpleGrantedAuthority("ROLE_" + profile.role().name())));
             authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
             var context = SecurityContextHolder.createEmptyContext();
             context.setAuthentication(authentication);

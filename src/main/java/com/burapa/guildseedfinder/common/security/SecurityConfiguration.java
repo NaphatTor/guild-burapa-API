@@ -48,6 +48,8 @@ public class SecurityConfiguration {
                         // request to /error is a REQUEST dispatch and still reaches denyAll below.
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/health", "/api/v1/health/ready").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/auth/registration").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/registration").authenticated()
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/v1/**").hasAnyRole("MEMBER", "ADMIN")
                         .anyRequest().denyAll())

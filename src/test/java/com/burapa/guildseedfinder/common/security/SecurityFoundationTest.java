@@ -111,6 +111,23 @@ class SecurityFoundationTest {
     }
 
     @Test
+    void onboardingRequiresValidTokenButDoesNotGrantInventoryOrAdminRoles() throws Exception {
+        mvc.perform(get("/api/v1/auth/registration")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/auth/registration").header("Authorization", "Bearer invalid"))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/auth/registration").header("Authorization", "Bearer missing-profile-token"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.uid").value("missing-uid"));
+        mvc.perform(post("/api/v1/auth/registration").header("Authorization", "Bearer missing-profile-token"))
+                .andExpect(status().isOk());
+        for (String path : new String[]{"/api/v1/members", "/api/v1/admin/test", "/api/v1/auth/me", "/api/v1/auth/registration/extra"}) {
+            mvc.perform(get(path).header("Authorization", "Bearer missing-profile-token"))
+                    .andExpect(status().isForbidden());
+        }
+        mvc.perform(patch("/api/v1/auth/registration").header("Authorization", "Bearer missing-profile-token"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     void firestoreFailureReturns503RatherThanEmptyProfile() throws Exception {
         mvc.perform(get("/api/v1/auth/me").header("Authorization", "Bearer store-down-token"))
                 .andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.error.code").value("DATA_UNAVAILABLE"));
@@ -259,6 +276,12 @@ class SecurityFoundationTest {
 
     @RestController
     static class ProbeController {
+        @GetMapping("/api/v1/auth/registration")
+        Map<String, String> registration(Principal principal) { return Map.of("uid", principal.getName()); }
+
+        @org.springframework.web.bind.annotation.PostMapping("/api/v1/auth/registration")
+        Map<String, String> register(Principal principal) { return Map.of("uid", principal.getName()); }
+
         @GetMapping("/api/v1/test-secured")
         Map<String, String> secured(Principal principal) { return Map.of("uid", principal.getName()); }
 

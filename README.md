@@ -102,3 +102,6 @@ For the next release, use [the current release checkpoint](docs/release-checkpoi
 Race scores per round, cumulative donations and the pass threshold, with an Emulator-only sheet importer. See [performance.md](docs/performance.md).
 
 Read-quota protection (in-memory cache and the `inventorySummary/current` document): see [read-cost.md](docs/read-cost.md).
+# Google registration
+
+See [docs/google-registration.md](docs/google-registration.md) for the registration/approval API and access rules. Provider enablement and production deployment remain separate steps.
