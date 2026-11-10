@@ -1,0 +1,49 @@
+package com.burapa.guildseedfinder.admin.account.controller;
+
+import com.burapa.guildseedfinder.admin.account.service.AdminAccountService;
+
+import com.burapa.guildseedfinder.auth.Model.UserProfile;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.Map;
+
+@RestController
+@RequestMapping("/api/v1/admin")
+public class AdminAccountController {
+    private final AdminAccountService accounts;
+
+    /** รับ service ของบัญชี */
+    public AdminAccountController(AdminAccountService accounts) {
+        this.accounts = accounts;
+    }
+
+    /** POST สร้างบัญชีผู้ใช้ใหม่ ตอบ 201 */
+    @PostMapping("/accounts")
+    public ResponseEntity<UserProfile> createAccount(@RequestBody Map<String, Object> body, Authentication authentication) {
+        return ResponseEntity.status(201).body(accounts.create(actor(authentication), body));
+    }
+
+    /** PATCH แก้ไขบัญชีผู้ใช้ตาม uid */
+    @PatchMapping("/accounts/{uid}")
+    public UserProfile patchAccount(@PathVariable String uid, @RequestBody Map<String, Object> body, Authentication authentication) {
+        return accounts.patch(actor(authentication), uid, body);
+    }
+
+    /** POST ตั้งรหัสผ่านใหม่ให้บัญชี ตอบ 204 */
+    @PostMapping("/accounts/{uid}/reset-password")
+    public ResponseEntity<Void> resetPassword(@PathVariable String uid, @RequestBody Map<String, Object> body,
+                                            Authentication authentication) {
+        accounts.resetPassword(actor(authentication), uid, body);
+        return ResponseEntity.noContent().build();
+    }
+
+    /** ดึง UserProfile ของผู้เรียกจาก Authentication */
+    private static UserProfile actor(Authentication authentication) { return (UserProfile) authentication.getPrincipal(); }
+}

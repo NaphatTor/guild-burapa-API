@@ -65,7 +65,7 @@ public class SecurityConfiguration {
     /** ปิดการลงทะเบียน filter ซ้ำใน servlet เพื่อให้รันครั้งเดียวใน SecurityFilterChain */
     @Bean
     FilterRegistrationBean<FirebaseBearerTokenFilter> disableServletFilterRegistration(FirebaseBearerTokenFilter filter) {
-        var registration = new FilterRegistrationBean<>(filter);
+        FilterRegistrationBean<com.burapa.guildseedfinder.common.security.FirebaseBearerTokenFilter> registration = new FilterRegistrationBean<>(filter);
         registration.setEnabled(false); // Run exactly once, inside the SecurityFilterChain.
         return registration;
     }
@@ -73,8 +73,8 @@ public class SecurityConfiguration {
     /** ตั้งค่า CORS ตาม origin ที่กำหนดชัดเจน ห้ามใช้ wildcard */
     @Bean
     UrlBasedCorsConfigurationSource corsConfigurationSource(@Value("${app.cors.allowed-origins}") String origins) {
-        var configuration = new CorsConfiguration();
-        var allowed = Arrays.stream(origins.split(",")).map(String::trim).filter(value -> !value.isBlank()).toList();
+        CorsConfiguration configuration = new CorsConfiguration();
+        List<String> allowed = Arrays.stream(origins.split(",")).map(String::trim).filter(value -> !value.isBlank()).toList();
         if (allowed.isEmpty() || allowed.stream().anyMatch(value -> value.contains("*"))) {
             throw new IllegalStateException("CORS requires explicit allowed origins.");
         }
@@ -82,7 +82,7 @@ public class SecurityConfiguration {
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "OPTIONS"));
         configuration.setAllowedHeaders(List.of(HttpHeaders.AUTHORIZATION, HttpHeaders.CONTENT_TYPE));
         configuration.setAllowCredentials(false);
-        var source = new UrlBasedCorsConfigurationSource();
+        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/api/**", configuration);
         return source;
     }

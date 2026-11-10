@@ -1,13 +1,19 @@
 package com.burapa.guildseedfinder.admin;
 
-import com.burapa.guildseedfinder.auth.UserProfile;
-import com.burapa.guildseedfinder.auth.UserProfileResolver;
-import com.burapa.guildseedfinder.auth.UserRole;
+import com.burapa.guildseedfinder.admin.account.service.*;
+import com.burapa.guildseedfinder.admin.account.Model.PendingAccount;
+import com.burapa.guildseedfinder.admin.member.service.*;
+import com.burapa.guildseedfinder.admin.account.controller.AdminAccountController;
+import com.burapa.guildseedfinder.admin.member.controller.AdminMemberController;
+
+import com.burapa.guildseedfinder.auth.Model.UserProfile;
+import com.burapa.guildseedfinder.auth.service.UserProfileResolver;
+import com.burapa.guildseedfinder.auth.Model.UserRole;
 import com.burapa.guildseedfinder.common.error.*;
 import com.burapa.guildseedfinder.common.security.FirebaseBearerTokenFilter;
 import com.burapa.guildseedfinder.common.security.IdTokenVerifier;
 import com.burapa.guildseedfinder.common.security.SecurityConfiguration;
-import com.burapa.guildseedfinder.member.MemberSummary;
+import com.burapa.guildseedfinder.member.Model.MemberSummary;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -42,7 +48,7 @@ class AdminApiTest {
 
     @BeforeEach void setup() {
         reset(accounts, members, firebase);
-        var profile = new UserProfile("uid", "member1", UserRole.MEMBER, "member-1", true);
+        UserProfile profile = new UserProfile("uid", "member1", UserRole.MEMBER, "member-1", true);
         when(accounts.reserve(any())).thenReturn(new PendingAccount("uid", "member1", UserRole.MEMBER, "member-1"));
         when(accounts.activate(any())).thenReturn(profile); when(accounts.patch(anyString(), any())).thenReturn(profile);
         when(accounts.get(anyString())).thenReturn(profile);
@@ -129,7 +135,7 @@ class AdminApiTest {
     @SpringBootConfiguration
     @EnableAutoConfiguration
     @Import({SecurityConfiguration.class, FirebaseBearerTokenFilter.class, ApiErrorWriter.class,
-            ApiExceptionHandler.class, AdminController.class, AdminAccountService.class, AdminMemberService.class})
+            ApiExceptionHandler.class, AdminAccountController.class, AdminMemberController.class, AdminAccountService.class, AdminMemberService.class})
     static class TestApplication {
         @Bean AdminAccountDao accounts() { return mock(AdminAccountDao.class); }
         @Bean AdminMemberDao members() { return mock(AdminMemberDao.class); }

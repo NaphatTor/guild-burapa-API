@@ -21,7 +21,7 @@ public class FirebaseIdTokenVerifier implements IdTokenVerifier {
         } catch (FirebaseAuthException exception) {
             // Firebase Admin 9.11.0: only identity rejection is a client authentication failure.
             // Certificate fetching, configuration and unclassified SDK failures fail closed as 503.
-            var code = exception.getAuthErrorCode();
+            com.google.firebase.auth.AuthErrorCode code = exception.getAuthErrorCode();
             if (code != null) {
                 switch (code) {
                     case INVALID_ID_TOKEN, EXPIRED_ID_TOKEN, REVOKED_ID_TOKEN,

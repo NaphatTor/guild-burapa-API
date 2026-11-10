@@ -1,16 +1,16 @@
 package com.burapa.guildseedfinder.common.security;
 
-import com.burapa.guildseedfinder.auth.UserProfile;
-import com.burapa.guildseedfinder.auth.UserProfileResolver;
-import com.burapa.guildseedfinder.auth.UserRole;
+import com.burapa.guildseedfinder.auth.Model.UserProfile;
+import com.burapa.guildseedfinder.auth.service.UserProfileResolver;
+import com.burapa.guildseedfinder.auth.Model.UserRole;
 import com.burapa.guildseedfinder.common.error.ApiErrorWriter;
 import com.burapa.guildseedfinder.common.error.ApiExceptionHandler;
-import com.burapa.guildseedfinder.member.MemberController;
-import com.burapa.guildseedfinder.member.MemberService;
-import com.burapa.guildseedfinder.member.MemberSummary;
-import com.burapa.guildseedfinder.member.SeedDao;
-import com.burapa.guildseedfinder.member.SeedInventory;
-import com.burapa.guildseedfinder.member.SeedService;
+import com.burapa.guildseedfinder.member.controller.MemberController;
+import com.burapa.guildseedfinder.member.service.MemberService;
+import com.burapa.guildseedfinder.member.Model.MemberSummary;
+import com.burapa.guildseedfinder.member.service.SeedDao;
+import com.burapa.guildseedfinder.member.Model.SeedInventory;
+import com.burapa.guildseedfinder.member.service.SeedService;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
@@ -46,7 +46,7 @@ class ErrorDispatchTest {
 
     @Test
     void unhandledExceptionIs500EnvelopeWithoutInternalDetails() throws Exception {
-        var response = send("GET", "/api/v1/test-failure", "Bearer valid-token");
+        HttpResponse<String> response = send("GET", "/api/v1/test-failure", "Bearer valid-token");
         assertEquals(500, response.statusCode());
         assertEquals("{\"error\":{\"code\":\"INTERNAL_ERROR\",\"message\":\"An unexpected error occurred.\"}}", response.body());
         assertFalse(response.body().contains(SECRET_DETAIL));
@@ -55,26 +55,26 @@ class ErrorDispatchTest {
 
     @Test
     void frameworkErrorsKeepTheirStatusAndEnvelope() throws Exception {
-        var methodNotAllowed = send("POST", "/api/v1/members", "Bearer valid-token");
+        HttpResponse<String> methodNotAllowed = send("POST", "/api/v1/members", "Bearer valid-token");
         assertEquals(405, methodNotAllowed.statusCode());
         assertTrue(methodNotAllowed.body().contains("\"code\":\"METHOD_NOT_ALLOWED\""), methodNotAllowed.body());
 
-        var typeMismatch = send("GET", "/api/v1/test-number/not-a-number", "Bearer valid-token");
+        HttpResponse<String> typeMismatch = send("GET", "/api/v1/test-number/not-a-number", "Bearer valid-token");
         assertEquals(400, typeMismatch.statusCode());
         assertTrue(typeMismatch.body().contains("\"code\":\"INVALID_REQUEST\""), typeMismatch.body());
 
-        var missing = send("GET", "/api/v1/no-such-endpoint", "Bearer valid-token");
+        HttpResponse<String> missing = send("GET", "/api/v1/no-such-endpoint", "Bearer valid-token");
         assertEquals(404, missing.statusCode());
         assertTrue(missing.body().contains("\"code\":\"NOT_FOUND\""), missing.body());
     }
 
     @Test
     void securityDecisionsAreUnchanged() throws Exception {
-        var anonymous = send("GET", "/api/v1/members", null);
+        HttpResponse<String> anonymous = send("GET", "/api/v1/members", null);
         assertEquals(401, anonymous.statusCode());
         assertTrue(anonymous.body().contains("AUTHENTICATION_REQUIRED"));
 
-        var foreignWrite = send("PUT", "/api/v1/members/other/seeds", "Bearer valid-token",
+        HttpResponse<String> foreignWrite = send("PUT", "/api/v1/members/other/seeds", "Bearer valid-token",
                 "{\"expectedVersion\":3,\"flowerIds\":[\"flower-1\"]}");
         assertEquals(403, foreignWrite.statusCode());
         assertTrue(foreignWrite.body().contains("ACCESS_DENIED"));
@@ -90,7 +90,7 @@ class ErrorDispatchTest {
     }
 
     private HttpResponse<String> send(String method, String path, String authorization, String json) throws Exception {
-        var builder = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path));
+        HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path));
         if (authorization != null) builder.header("Authorization", authorization);
         if (json != null) builder.header("Content-Type", "application/json");
         builder.method(method, json == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(json));

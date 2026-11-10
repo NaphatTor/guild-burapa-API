@@ -19,7 +19,7 @@ class FirebaseCredentialSmokeTest {
         FirebaseApp app = null;
         try {
             FirebaseConfiguration.validateMode(false, System.getenv("FIREBASE_AUTH_EMULATOR_HOST"), System.getenv("FIRESTORE_EMULATOR_HOST"));
-            var options = FirebaseOptions.builder().setProjectId("burapa-ed6dd")
+            FirebaseOptions options = FirebaseOptions.builder().setProjectId("burapa-ed6dd")
                     .setCredentials(GoogleCredentials.getApplicationDefault()).build();
             app = FirebaseApp.initializeApp(options, "credential-smoke-test");
             // Existence/content is deliberately not inspected or printed; a missing document is valid.

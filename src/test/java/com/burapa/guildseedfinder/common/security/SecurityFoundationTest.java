@@ -1,21 +1,21 @@
 package com.burapa.guildseedfinder.common.security;
 
-import com.burapa.guildseedfinder.auth.AuthController;
-import com.burapa.guildseedfinder.auth.UserProfile;
-import com.burapa.guildseedfinder.auth.UserProfileResolver;
-import com.burapa.guildseedfinder.auth.UserRole;
+import com.burapa.guildseedfinder.auth.controller.AuthController;
+import com.burapa.guildseedfinder.auth.Model.UserProfile;
+import com.burapa.guildseedfinder.auth.service.UserProfileResolver;
+import com.burapa.guildseedfinder.auth.Model.UserRole;
 import com.burapa.guildseedfinder.common.error.DataUnavailableException;
 import com.burapa.guildseedfinder.common.error.ApiErrorWriter;
 import com.burapa.guildseedfinder.common.error.ApiExceptionHandler;
-import com.burapa.guildseedfinder.flower.FlowerController;
-import com.burapa.guildseedfinder.flower.FlowerService;
-import com.burapa.guildseedfinder.flower.FlowerSummary;
-import com.burapa.guildseedfinder.member.MemberController;
-import com.burapa.guildseedfinder.member.MemberService;
-import com.burapa.guildseedfinder.member.MemberSummary;
-import com.burapa.guildseedfinder.member.SeedDao;
-import com.burapa.guildseedfinder.member.SeedInventory;
-import com.burapa.guildseedfinder.member.SeedService;
+import com.burapa.guildseedfinder.flower.controller.FlowerController;
+import com.burapa.guildseedfinder.flower.service.FlowerService;
+import com.burapa.guildseedfinder.flower.Model.FlowerSummary;
+import com.burapa.guildseedfinder.member.controller.MemberController;
+import com.burapa.guildseedfinder.member.service.MemberService;
+import com.burapa.guildseedfinder.member.Model.MemberSummary;
+import com.burapa.guildseedfinder.member.service.SeedDao;
+import com.burapa.guildseedfinder.member.Model.SeedInventory;
+import com.burapa.guildseedfinder.member.service.SeedService;
 import com.burapa.guildseedfinder.common.error.ConflictException;
 import com.burapa.guildseedfinder.common.web.FirestoreProbe;
 import com.burapa.guildseedfinder.common.web.HealthController;
@@ -257,7 +257,7 @@ class SecurityFoundationTest {
             return java.util.List.of(new FlowerSummary("flower-1", "Flower One", "flower one", true));
         }
         @Override public FlowerSummary create(String name, String uid) {
-            String normalized = com.burapa.guildseedfinder.flower.FlowerName.normalize(name);
+            String normalized = com.burapa.guildseedfinder.flower.Model.FlowerName.normalize(name);
             if (!"verified-uid".equals(uid)) throw new AssertionError("Unexpected UID");
             return new FlowerSummary("new-flower", name.strip(), normalized, true);
         }

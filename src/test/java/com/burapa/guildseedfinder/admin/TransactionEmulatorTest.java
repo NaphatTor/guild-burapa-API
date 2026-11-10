@@ -1,10 +1,27 @@
 package com.burapa.guildseedfinder.admin;
 
-import com.burapa.guildseedfinder.auth.UserProfile;
-import com.burapa.guildseedfinder.auth.UserRole;
+import com.burapa.guildseedfinder.admin.common.AdminRequests;
+
+import com.burapa.guildseedfinder.flower.controller.FlowerController;
+import com.burapa.guildseedfinder.flower.Model.FlowerName;
+import com.burapa.guildseedfinder.flower.service.FlowerDao;
+import com.burapa.guildseedfinder.flower.service.FlowerService;
+import com.burapa.guildseedfinder.member.controller.MemberController;
+import com.burapa.guildseedfinder.member.Model.SeedInventory;
+import com.burapa.guildseedfinder.member.service.MemberDao;
+import com.burapa.guildseedfinder.member.service.MemberService;
+import com.burapa.guildseedfinder.member.service.SeedDao;
+import com.burapa.guildseedfinder.member.service.SeedService;
+
+import com.burapa.guildseedfinder.admin.account.service.*;
+import com.burapa.guildseedfinder.admin.account.Model.PendingAccount;
+import com.burapa.guildseedfinder.admin.member.service.*;
+import com.burapa.guildseedfinder.admin.account.controller.AdminAccountController;
+import com.burapa.guildseedfinder.admin.member.controller.AdminMemberController;
+
+import com.burapa.guildseedfinder.auth.Model.UserProfile;
+import com.burapa.guildseedfinder.auth.Model.UserRole;
 import com.burapa.guildseedfinder.common.error.*;
-import com.burapa.guildseedfinder.flower.*;
-import com.burapa.guildseedfinder.member.*;
 import com.google.auth.oauth2.AccessToken;
 import com.google.auth.oauth2.GoogleCredentials;
 import com.google.cloud.firestore.*;
@@ -73,57 +90,57 @@ class TransactionEmulatorTest {
                 .contentType("application/json").content("{\"expectedVersion\":0,\"flowerIds\":[\"" + flower + "\"]}" )).andReturn();
     }
     static <T> List<T> concurrently(Callable<T> first, Callable<T> second) throws Exception {
-        try (var pool = Executors.newFixedThreadPool(2)) {
-            var ready = new CountDownLatch(2); var start = new CountDownLatch(1);
-            var futures = new ArrayList<Future<T>>();
-            for (var call : List.of(first, second)) futures.add(pool.submit(() -> {
+        try (java.util.concurrent.ExecutorService pool = Executors.newFixedThreadPool(2)) {
+            java.util.concurrent.CountDownLatch ready = new CountDownLatch(2); java.util.concurrent.CountDownLatch start = new CountDownLatch(1);
+            java.util.ArrayList<java.util.concurrent.Future<T>> futures = new ArrayList<Future<T>>();
+            for (java.util.concurrent.Callable<T> call : List.of(first, second)) futures.add(pool.submit(() -> {
                 ready.countDown(); assertTrue(start.await(5, TimeUnit.SECONDS)); return call.call();
             }));
             assertTrue(ready.await(5, TimeUnit.SECONDS)); start.countDown();
-            var result = new ArrayList<T>();
-            for (var future : futures) result.add(future.get(45, TimeUnit.SECONDS));
+            java.util.ArrayList<T> result = new ArrayList<T>();
+            for (java.util.concurrent.Future<T> future : futures) result.add(future.get(45, TimeUnit.SECONDS));
             return result;
         }
     }
     @Test void simultaneousSeedsHaveOneWinnerAndJson409WithoutOverwrite() throws Exception {
         for (int round = 0; round < 3; round++) {
-            String member = member(); var mvc = http(); var flowers = new FlowerService(new FlowerDao(db));
+            String member = member(); MockMvc mvc = http(); com.burapa.guildseedfinder.flower.service.FlowerService flowers = new FlowerService(new FlowerDao(db));
             String a = flowers.create(unique(), ADMIN.uid()).flowerId(), b = flowers.create(unique(), ADMIN.uid()).flowerId();
-            var results = concurrently(() -> writeSeeds(mvc, member, a), () -> writeSeeds(mvc, member, b));
+            java.util.List<MvcResult> results = concurrently(() -> writeSeeds(mvc, member, a), () -> writeSeeds(mvc, member, b));
             assertEquals(List.of(200, 409), results.stream().map(r -> r.getResponse().getStatus()).sorted().toList());
-            var rejected = results.stream().filter(r -> r.getResponse().getStatus() == 409).findFirst().orElseThrow();
+            MvcResult rejected = results.stream().filter(r -> r.getResponse().getStatus() == 409).findFirst().orElseThrow();
             assertTrue(rejected.getResponse().getContentAsString().contains("\"code\":\"CONFLICT\""));
             String winner = results.getFirst().getResponse().getStatus() == 200 ? a : b;
-            var stored = new SeedDao(db).load(member);
+            com.burapa.guildseedfinder.member.Model.SeedInventory stored = new SeedDao(db).load(member);
             assertEquals(1, stored.seedVersion()); assertEquals(List.of(winner), stored.flowerIds());
         }
     }
     @Test void simultaneousNormalizedFlowerCreatesOneDocumentAnd201Plus409() throws Exception {
-        var mvc = http(); String name = unique(), normalized = FlowerName.normalize(name);
+        MockMvc mvc = http(); String name = unique(), normalized = FlowerName.normalize(name);
         Callable<MvcResult> first = () -> mvc.perform(post("/api/v1/flowers").principal(() -> ADMIN.uid())
                 .contentType("application/json").content("{\"name\":\"  " + name.toUpperCase(Locale.ROOT) + "  \"}")).andReturn();
         Callable<MvcResult> second = () -> mvc.perform(post("/api/v1/flowers").principal(() -> ADMIN.uid())
                 .contentType("application/json").content("{\"name\":\"" + name + "\"}")).andReturn();
-        var results = concurrently(first, second);
+        java.util.List<MvcResult> results = concurrently(first, second);
         assertEquals(List.of(201, 409), results.stream().map(r -> r.getResponse().getStatus()).sorted().toList());
         assertTrue(results.stream().filter(r -> r.getResponse().getStatus() == 409).findFirst().orElseThrow()
                 .getResponse().getContentAsString().contains("\"code\":\"CONFLICT\""));
-        var documents = db.collection("flowers").whereEqualTo("normalizedName", normalized).get().get(10, TimeUnit.SECONDS).getDocuments();
+        java.util.List<com.google.cloud.firestore.QueryDocumentSnapshot> documents = db.collection("flowers").whereEqualTo("normalizedName", normalized).get().get(10, TimeUnit.SECONDS).getDocuments();
         assertEquals(1, documents.size()); assertEquals(FlowerName.id(normalized), documents.getFirst().getId());
     }
     @Test void unchangedReadDoesNotExcludeLateCommitAndOldVersionCannotOverwriteIt() throws Exception {
-        String member = member(); var dao = new SeedDao(db); var flowers = new FlowerService(new FlowerDao(db));
+        String member = member(); com.burapa.guildseedfinder.member.service.SeedDao dao = new SeedDao(db); com.burapa.guildseedfinder.flower.service.FlowerService flowers = new FlowerService(new FlowerDao(db));
         String a = flowers.create(unique(), ADMIN.uid()).flowerId(), b = flowers.create(unique(), ADMIN.uid()).flowerId();
-        try (var pool = Executors.newSingleThreadExecutor()) {
-            var release = new CountDownLatch(1);
+        try (java.util.concurrent.ExecutorService pool = Executors.newSingleThreadExecutor()) {
+            java.util.concurrent.CountDownLatch release = new CountDownLatch(1);
             // Simulate a disconnected client while its original server work is still queued.
             // The write itself is the real DAO/Firestore transaction, never a mocked future/transaction.
-            var late = pool.submit(() -> { assertTrue(release.await(10, TimeUnit.SECONDS)); return dao.save(member, 0, List.of(a)); });
-            var beforeCommit = dao.load(member);
+            java.util.concurrent.Future<com.burapa.guildseedfinder.member.Model.SeedInventory> late = pool.submit(() -> { assertTrue(release.await(10, TimeUnit.SECONDS)); return dao.save(member, 0, List.of(a)); });
+            com.burapa.guildseedfinder.member.Model.SeedInventory beforeCommit = dao.load(member);
             assertEquals(0, beforeCommit.seedVersion()); assertEquals(List.of(), beforeCommit.flowerIds());
             release.countDown();
             assertEquals(1, late.get(30, TimeUnit.SECONDS).seedVersion());
-            var readback = dao.load(member); assertEquals(1, readback.seedVersion()); assertEquals(List.of(a), readback.flowerIds());
+            com.burapa.guildseedfinder.member.Model.SeedInventory readback = dao.load(member); assertEquals(1, readback.seedVersion()); assertEquals(List.of(a), readback.flowerIds());
             assertThrows(ConflictException.class, () -> dao.save(member, 0, List.of(b)));
             assertEquals(List.of(a), dao.load(member).flowerIds());
             dao.save(member, 1, List.of(b));
@@ -136,22 +153,22 @@ class TransactionEmulatorTest {
                 List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_" + role.name())));
     }
     @Test void adminReactivatesDeactivatedFlowerButMemberCannotAndActiveStaysConflict() throws Exception {
-        var mvc = http(); String name = unique(), id = FlowerName.id(FlowerName.normalize(name));
+        MockMvc mvc = http(); String name = unique(), id = FlowerName.id(FlowerName.normalize(name));
         assertEquals(id, new FlowerService(new FlowerDao(db)).create(name, ADMIN.uid()).flowerId());
-        var reference = db.collection("flowers").document(id);
+        com.google.cloud.firestore.DocumentReference reference = db.collection("flowers").document(id);
         reference.update("active", false).get(10, TimeUnit.SECONDS);
         String body = "{\"name\":\"" + name + "\"}";
-        var asMember = mvc.perform(post("/api/v1/flowers").principal(authenticatedAs(UserRole.MEMBER))
+        MvcResult asMember = mvc.perform(post("/api/v1/flowers").principal(authenticatedAs(UserRole.MEMBER))
                 .contentType("application/json").content(body)).andReturn();
         assertEquals(409, asMember.getResponse().getStatus());
         assertEquals(Boolean.FALSE, reference.get().get(10, TimeUnit.SECONDS).getBoolean("active"));
-        var asAdmin = mvc.perform(post("/api/v1/flowers").principal(authenticatedAs(UserRole.ADMIN))
+        MvcResult asAdmin = mvc.perform(post("/api/v1/flowers").principal(authenticatedAs(UserRole.ADMIN))
                 .contentType("application/json").content(body)).andReturn();
         assertEquals(200, asAdmin.getResponse().getStatus());
         assertTrue(asAdmin.getResponse().getContentAsString().contains(id));
         assertEquals(Boolean.TRUE, reference.get().get(10, TimeUnit.SECONDS).getBoolean("active"));
         assertEquals(1, db.collection("flowers").whereEqualTo("normalizedName", FlowerName.normalize(name)).get().get(10, TimeUnit.SECONDS).size());
-        var again = mvc.perform(post("/api/v1/flowers").principal(authenticatedAs(UserRole.ADMIN))
+        MvcResult again = mvc.perform(post("/api/v1/flowers").principal(authenticatedAs(UserRole.ADMIN))
                 .contentType("application/json").content(body)).andReturn();
         assertEquals(409, again.getResponse().getStatus());
     }
@@ -171,8 +188,8 @@ class TransactionEmulatorTest {
      * restore exactly those documents afterwards. Emulator only (enforced in connect()).
      */
     static List<String> parkOtherActiveAdmins() throws Exception {
-        var parked = new ArrayList<String>();
-        for (var document : db.collection("users").whereEqualTo("role", "ADMIN").whereEqualTo("active", true)
+        java.util.ArrayList<String> parked = new ArrayList<String>();
+        for (com.google.cloud.firestore.QueryDocumentSnapshot document : db.collection("users").whereEqualTo("role", "ADMIN").whereEqualTo("active", true)
                 .get().get(10, TimeUnit.SECONDS).getDocuments()) {
             document.getReference().update("active", false).get(10, TimeUnit.SECONDS);
             parked.add(document.getId());
@@ -183,15 +200,15 @@ class TransactionEmulatorTest {
         for (String id : parked) db.collection("users").document(id).update("active", true).get(10, TimeUnit.SECONDS);
     }
     @Test void adminsDemotingEachOtherAtTheSameTimeLeaveExactlyOneActiveAdmin() throws Exception {
-        var parked = parkOtherActiveAdmins();
+        java.util.List<String> parked = parkOtherActiveAdmins();
         try { demotionRounds(); } finally { restoreAdmins(parked); }
     }
     void demotionRounds() throws Exception {
-        var dao = new AdminAccountDao(db);
+        com.burapa.guildseedfinder.admin.account.service.AdminAccountDao dao = new AdminAccountDao(db);
         for (int round = 0; round < 3; round++) {
             String a = adminFixture(), b = adminFixture();
             try {
-                var results = concurrently(() -> demote(dao, a), () -> demote(dao, b));
+                java.util.List<String> results = concurrently(() -> demote(dao, a), () -> demote(dao, b));
                 assertEquals(List.of("CONFLICT", "OK"), results.stream().sorted().toList());
                 long active = Stream.of(a, b).filter(id -> {
                     try { return Boolean.TRUE.equals(db.collection("users").document(id).get().get(10, TimeUnit.SECONDS).getBoolean("active")); }
@@ -217,14 +234,14 @@ class TransactionEmulatorTest {
         String username = "tx." + UUID.randomUUID().toString().replace("-", ""); String member = member();
         byte[] random = new byte[12]; new SecureRandom().nextBytes(random);
         String password = Base64.getUrlEncoder().withoutPadding().encodeToString(random);
-        var body = Map.<String, Object>of("username", username, "temporaryPassword", password, "role", "MEMBER", "memberId", member);
-        var dao = new AdminAccountDao(db); var client = new FirebaseAccountClient(auth);
-        var pending = dao.reserve(AdminRequests.accountCreate(body));
+        java.util.Map<String,Object> body = Map.<String, Object>of("username", username, "temporaryPassword", password, "role", "MEMBER", "memberId", member);
+        com.burapa.guildseedfinder.admin.account.service.AdminAccountDao dao = new AdminAccountDao(db); com.burapa.guildseedfinder.admin.account.service.FirebaseAccountClient client = new FirebaseAccountClient(auth);
+        com.burapa.guildseedfinder.admin.account.Model.PendingAccount pending = dao.reserve(AdminRequests.accountCreate(body));
         if (pause.ordinal() >= Pause.AUTH_CREATED.ordinal()) client.ensureUser(pending, password);
         if (pause.ordinal() >= Pause.PROFILE_PREPARED.ordinal()) dao.prepare(pending);
         if (pause.ordinal() >= Pause.AUTH_ENABLED.ordinal()) client.enable(pending.uid());
-        var service = new AdminAccountService(dao, client);
-        var profile = service.create(ADMIN, body);
+        com.burapa.guildseedfinder.admin.account.service.AdminAccountService service = new AdminAccountService(dao, client);
+        UserProfile profile = service.create(ADMIN, body);
         assertEquals(pending.uid(), profile.uid()); assertTrue(profile.active());
         assertEquals(pending.uid(), auth.getUserByEmail(pending.internalEmail()).getUid());
         assertFalse(auth.getUser(pending.uid()).isDisabled());

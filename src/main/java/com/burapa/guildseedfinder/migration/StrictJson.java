@@ -19,18 +19,18 @@ public final class StrictJson {
     /** แปลงข้อความเป็น JSON ต้องมีค่าเดียว ไม่มี key ซ้ำ ไม่เช่นนั้นโยน IllegalArgumentException("DUPLICATE_JSON_KEY") */
     public static JsonElement parse(String text) throws java.io.IOException {
         rejectDuplicateKeys(text);
-        var reader = new JsonReader(new StringReader(text));
+        JsonReader reader = new JsonReader(new StringReader(text));
         reader.setStrictness(Strictness.STRICT);
-        var value = JsonParser.parseReader(reader);
+        JsonElement value = JsonParser.parseReader(reader);
         if (reader.peek() != JsonToken.END_DOCUMENT) throw new IllegalArgumentException("EXPECTED_SINGLE_VALUE");
         return value;
     }
 
     /** เดินผ่าน token ทั้งหมดและจำชื่อ key ของ object ที่เปิดอยู่ทุกชั้น */
     static void rejectDuplicateKeys(String text) throws java.io.IOException {
-        var reader = new JsonReader(new StringReader(text));
+        JsonReader reader = new JsonReader(new StringReader(text));
         reader.setStrictness(Strictness.STRICT);
-        var stack = new ArrayDeque<Set<String>>();
+        ArrayDeque<Set<String>> stack = new ArrayDeque<Set<String>>();
         while (true) {
             JsonToken token = reader.peek();
             switch (token) {

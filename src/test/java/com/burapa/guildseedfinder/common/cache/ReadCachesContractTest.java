@@ -1,9 +1,9 @@
 package com.burapa.guildseedfinder.common.cache;
 
-import com.burapa.guildseedfinder.flower.FlowerController;
-import com.burapa.guildseedfinder.inventory.InventoryController;
-import com.burapa.guildseedfinder.member.MemberController;
-import com.burapa.guildseedfinder.performance.PerformanceController;
+import com.burapa.guildseedfinder.flower.controller.FlowerController;
+import com.burapa.guildseedfinder.inventory.controller.InventoryController;
+import com.burapa.guildseedfinder.member.controller.MemberController;
+import com.burapa.guildseedfinder.performance.controller.PerformanceController;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Modifier;
@@ -27,7 +27,7 @@ class ReadCachesContractTest {
     /** PerformanceController ใช้ cache แยกตาม parameter (จำนวนรอบ, memberId) ซึ่งต้องไม่ใช่ตัวตนของผู้เรียก */
     @Test
     void cachedPerformanceEndpointsTakeNoCaller() {
-        for (var method : PerformanceController.class.getDeclaredMethods()) {
+        for (java.lang.reflect.Method method : PerformanceController.class.getDeclaredMethods()) {
             if (!Modifier.isPublic(method.getModifiers())) continue;
             for (Class<?> type : method.getParameterTypes())
                 assertFalse(Principal.class.isAssignableFrom(type)

@@ -57,16 +57,16 @@ class TtlCacheTest {
 
     @Test
     void simultaneousMissesShareOneLoad() throws Exception {
-        var entered = new java.util.concurrent.CountDownLatch(1);
-        var release = new java.util.concurrent.CountDownLatch(1);
-        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
-            var first = pool.submit(() -> cache.get(() -> {
+        java.util.concurrent.CountDownLatch entered = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        try (java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            java.util.concurrent.Future<String> first = pool.submit(() -> cache.get(() -> {
                 entered.countDown();
                 try { release.await(5, java.util.concurrent.TimeUnit.SECONDS); } catch (InterruptedException e) { throw new IllegalStateException(e); }
                 return load();
             }));
             assertTrue(entered.await(5, java.util.concurrent.TimeUnit.SECONDS));
-            var second = pool.submit(() -> cache.get(this::load));
+            java.util.concurrent.Future<String> second = pool.submit(() -> cache.get(this::load));
             Thread.sleep(100); // second is now waiting on the first load
             release.countDown();
             assertEquals("v1", first.get(5, java.util.concurrent.TimeUnit.SECONDS));
@@ -77,20 +77,20 @@ class TtlCacheTest {
 
     @Test
     void aWaiterGetsTheSameFailureAndNothingIsStored() throws Exception {
-        var entered = new java.util.concurrent.CountDownLatch(1);
-        var release = new java.util.concurrent.CountDownLatch(1);
-        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
-            var first = pool.submit(() -> cache.get(() -> {
+        java.util.concurrent.CountDownLatch entered = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        try (java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            java.util.concurrent.Future<String> first = pool.submit(() -> cache.get(() -> {
                 entered.countDown();
                 try { release.await(5, java.util.concurrent.TimeUnit.SECONDS); } catch (InterruptedException e) { throw new IllegalStateException(e); }
                 throw new IllegalArgumentException("down");
             }));
             assertTrue(entered.await(5, java.util.concurrent.TimeUnit.SECONDS));
-            var second = pool.submit(() -> cache.get(this::load));
+            java.util.concurrent.Future<String> second = pool.submit(() -> cache.get(this::load));
             Thread.sleep(100);
             release.countDown();
-            var firstFailure = assertThrows(java.util.concurrent.ExecutionException.class, () -> first.get(5, java.util.concurrent.TimeUnit.SECONDS));
-            var secondFailure = assertThrows(java.util.concurrent.ExecutionException.class, () -> second.get(5, java.util.concurrent.TimeUnit.SECONDS));
+            java.util.concurrent.ExecutionException firstFailure = assertThrows(java.util.concurrent.ExecutionException.class, () -> first.get(5, java.util.concurrent.TimeUnit.SECONDS));
+            java.util.concurrent.ExecutionException secondFailure = assertThrows(java.util.concurrent.ExecutionException.class, () -> second.get(5, java.util.concurrent.TimeUnit.SECONDS));
             assertInstanceOf(IllegalArgumentException.class, firstFailure.getCause());
             assertInstanceOf(IllegalArgumentException.class, secondFailure.getCause());
         }
@@ -100,7 +100,7 @@ class TtlCacheTest {
 
     @Test
     void zeroTtlDisablesCaching() {
-        var disabled = new TtlCache<String>(Duration.ZERO, clock);
+        com.burapa.guildseedfinder.common.cache.TtlCache<String> disabled = new TtlCache<String>(Duration.ZERO, clock);
         disabled.get(this::load);
         disabled.get(this::load);
         assertEquals(2, loads.get());
@@ -108,11 +108,11 @@ class TtlCacheTest {
 
     @Test
     void eachChangeClearsOnlyTheListsItAffects() {
-        var caches = new ReadCaches(Duration.ofMinutes(5), clock);
-        var counts = new AtomicInteger[ReadCaches.Key.values().length];
+        com.burapa.guildseedfinder.common.cache.ReadCaches caches = new ReadCaches(Duration.ofMinutes(5), clock);
+        AtomicInteger[] counts = new AtomicInteger[ReadCaches.Key.values().length];
         for (int i = 0; i < counts.length; i++) counts[i] = new AtomicInteger();
         Runnable readAll = () -> {
-            for (var key : ReadCaches.Key.values())
+            for (com.burapa.guildseedfinder.common.cache.ReadCaches.Key key : ReadCaches.Key.values())
                 caches.get(key, () -> counts[key.ordinal()].incrementAndGet());
         };
         // Order of counts: FLOWERS, MEMBERS, INVENTORY, PERFORMANCE
@@ -129,8 +129,8 @@ class TtlCacheTest {
 
     @Test
     void partsOfOneKeyAreCachedSeparatelyAndClearedTogether() {
-        var caches = new ReadCaches(Duration.ofMinutes(5), clock);
-        var loads = new AtomicInteger();
+        com.burapa.guildseedfinder.common.cache.ReadCaches caches = new ReadCaches(Duration.ofMinutes(5), clock);
+        AtomicInteger loads = new AtomicInteger();
         caches.get(ReadCaches.Key.PERFORMANCE, "a", loads::incrementAndGet);
         caches.get(ReadCaches.Key.PERFORMANCE, "a", loads::incrementAndGet);
         caches.get(ReadCaches.Key.PERFORMANCE, "b", loads::incrementAndGet);
@@ -143,8 +143,8 @@ class TtlCacheTest {
 
     @Test
     void tooManyPartsResetTheKeyInsteadOfGrowingWithoutLimit() {
-        var caches = new ReadCaches(Duration.ofMinutes(5), clock);
-        var loads = new AtomicInteger();
+        com.burapa.guildseedfinder.common.cache.ReadCaches caches = new ReadCaches(Duration.ofMinutes(5), clock);
+        AtomicInteger loads = new AtomicInteger();
         for (int i = 0; i < ReadCaches.MAX_PARTS; i++) caches.get(ReadCaches.Key.PERFORMANCE, i, loads::incrementAndGet);
         caches.get(ReadCaches.Key.PERFORMANCE, 0, loads::incrementAndGet);
         assertEquals(ReadCaches.MAX_PARTS, loads.get()); // still cached below the limit
@@ -154,7 +154,7 @@ class TtlCacheTest {
     }
 
     private static int[] values(AtomicInteger[] counts) {
-        var result = new int[counts.length];
+        int[] result = new int[counts.length];
         for (int i = 0; i < counts.length; i++) result[i] = counts[i].get();
         return result;
     }

@@ -24,7 +24,7 @@ public class FirebaseConfiguration {
         String authHost = System.getenv("FIREBASE_AUTH_EMULATOR_HOST");
         String firestoreHost = System.getenv("FIRESTORE_EMULATOR_HOST");
         validateMode(properties.emulator(), authHost, firestoreHost);
-        var options = FirebaseOptions.builder().setProjectId(properties.projectId());
+        FirebaseOptions.Builder options = FirebaseOptions.builder().setProjectId(properties.projectId());
         if (properties.emulator()) {
             // Placeholder credential is used only after both loopback emulator hosts are validated.
             options.setCredentials(GoogleCredentials.create(new AccessToken("emulator-only", new Date(Long.MAX_VALUE))));

@@ -1,7 +1,13 @@
 package com.burapa.guildseedfinder.admin;
 
-import com.burapa.guildseedfinder.auth.UserProfile;
-import com.burapa.guildseedfinder.auth.UserRole;
+import com.burapa.guildseedfinder.admin.account.service.*;
+import com.burapa.guildseedfinder.admin.account.Model.PendingAccount;
+import com.burapa.guildseedfinder.admin.member.service.*;
+import com.burapa.guildseedfinder.admin.account.controller.AdminAccountController;
+import com.burapa.guildseedfinder.admin.member.controller.AdminMemberController;
+
+import com.burapa.guildseedfinder.auth.Model.UserProfile;
+import com.burapa.guildseedfinder.auth.Model.UserRole;
 import com.burapa.guildseedfinder.common.error.ConflictException;
 import com.burapa.guildseedfinder.common.error.DataUnavailableException;
 import com.burapa.guildseedfinder.common.error.InvalidRequestException;
@@ -32,10 +38,10 @@ class AdminAccountServiceTest {
 
     @Test
     void provisionsInFailClosedOrderAndReturnsOnlySummary() {
-        var expected = new UserProfile("new-uid", "member1", UserRole.MEMBER, "member-1", true);
+        UserProfile expected = new UserProfile("new-uid", "member1", UserRole.MEMBER, "member-1", true);
         when(dao.activate(pending)).thenReturn(expected);
         assertEquals(expected, service.create(ADMIN, request));
-        var order = inOrder(dao, firebase);
+        org.mockito.InOrder order = inOrder(dao, firebase);
         order.verify(dao).reserve(any());
         order.verify(firebase).ensureUser(pending, "test123");
         order.verify(dao).prepare(pending);
@@ -68,7 +74,7 @@ class AdminAccountServiceTest {
 
     @Test
     void validationAndServiceAdminCheckRunBeforeDependencies() {
-        for (var actor : new UserProfile[]{null, new UserProfile("m", "member1", UserRole.MEMBER, "member-1", true),
+        for (UserProfile actor : new UserProfile[]{null, new UserProfile("m", "member1", UserRole.MEMBER, "member-1", true),
                 new UserProfile("a", "admin1", UserRole.ADMIN, null, false)}) {
             assertThrows(AccessDeniedException.class, () -> service.create(actor, request));
             assertThrows(AccessDeniedException.class, () -> service.patch(actor, "u", Map.of("active", false)));

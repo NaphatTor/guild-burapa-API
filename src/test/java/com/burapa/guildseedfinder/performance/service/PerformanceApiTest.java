@@ -1,0 +1,162 @@
+package com.burapa.guildseedfinder.performance.service;
+
+import com.burapa.guildseedfinder.admin.performance.controller.PerformanceAdminController;
+import com.burapa.guildseedfinder.performance.controller.PerformanceController;
+import com.burapa.guildseedfinder.performance.Model.CompetitionRound;
+import com.burapa.guildseedfinder.performance.Model.DonationRecord;
+import com.burapa.guildseedfinder.performance.Model.ScoreEntry;
+import com.burapa.guildseedfinder.performance.Model.ScoreKind;
+
+import com.burapa.guildseedfinder.auth.Model.UserProfile;
+import com.burapa.guildseedfinder.auth.service.UserProfileResolver;
+import com.burapa.guildseedfinder.auth.Model.UserRole;
+import com.burapa.guildseedfinder.common.error.*;
+import com.burapa.guildseedfinder.common.security.FirebaseBearerTokenFilter;
+import com.burapa.guildseedfinder.common.security.IdTokenVerifier;
+import com.burapa.guildseedfinder.common.security.SecurityConfiguration;
+import com.burapa.guildseedfinder.member.service.MemberService;
+import com.burapa.guildseedfinder.member.Model.MemberSummary;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.SpringBootConfiguration;
+import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+
+import java.util.List;
+import java.util.Map;
+
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@SpringBootTest(classes = PerformanceApiTest.TestApplication.class)
+@AutoConfigureMockMvc
+class PerformanceApiTest {
+    @Autowired MockMvc mvc;
+    @Autowired PerformanceDao dao;
+    @Autowired MemberService members;
+
+    @BeforeEach void setup() {
+        reset(dao, members);
+        when(dao.threshold()).thenReturn(230);
+        when(dao.rounds()).thenReturn(List.of(new CompetitionRound(6, "2026-10-25"), new CompetitionRound(7, "2026-11-01")));
+        when(dao.latestDonations()).thenReturn(Map.of("m-1", new DonationRecord(6980, "2026-10-25")));
+        when(dao.scoresForRounds(any())).thenReturn(List.of(new ScoreEntry("m-1", 6, ScoreKind.SCORE, 0)));
+        when(members.listActive()).thenReturn(List.of(new MemberSummary("m-1", "Player A", null, true, 0)));
+        when(dao.createRound(any(), any())).thenAnswer(call -> call.getArgument(0));
+        when(dao.addDonation(any(), any(), any())).thenAnswer(call -> call.getArgument(1));
+        when(dao.saveThreshold(anyInt(), any())).thenAnswer(call -> call.getArgument(0));
+    }
+
+    @Test
+    void membersAndAdminsCanReadButAnonymousAndInactiveCannot() throws Exception {
+        mvc.perform(get("/api/v1/performance")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/performance/rounds")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/performance").header("Authorization", "Bearer inactive")).andExpect(status().isForbidden());
+        for (String token : new String[]{"member", "admin"}) {
+            mvc.perform(get("/api/v1/performance").header("Authorization", "Bearer " + token))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.passThreshold").value(230))
+                    .andExpect(jsonPath("$.rounds[1].roundNo").value(7))
+                    .andExpect(jsonPath("$.members[0].scores[0].kind").value("SCORE"))
+                    .andExpect(jsonPath("$.members[0].scores[0].score").value(0))
+                    .andExpect(jsonPath("$.members[0].donation.total").value(6980));
+            mvc.perform(get("/api/v1/performance/rounds").header("Authorization", "Bearer " + token))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.passThreshold").value(230))
+                    .andExpect(jsonPath("$.rounds.length()").value(2)).andExpect(jsonPath("$.members").doesNotExist());
+        }
+    }
+
+    @Test
+    void everyAdminWriteRejectsAnonymousMemberAndInactive() throws Exception {
+        for (String token : new String[]{null, "member", "inactive"}) {
+            for (MockHttpServletRequestBuilder request : writes()) {
+                if (token != null) request.header("Authorization", "Bearer " + token);
+                mvc.perform(request.contentType("application/json"))
+                        .andExpect(status().is(token == null ? 401 : 403));
+            }
+        }
+        verify(dao, never()).createRound(any(), any());
+        verify(dao, never()).saveScores(anyInt(), any(), any());
+        verify(dao, never()).addDonation(any(), any(), any());
+        verify(dao, never()).saveThreshold(anyInt(), any());
+        verify(dao, never()).updateRoundDate(anyInt(), any(), any());
+    }
+
+    @Test
+    void adminCanCreateRoundsSaveScoresDonationsAndThreshold() throws Exception {
+        mvc.perform(post("/api/v1/admin/performance/rounds").header("Authorization", "Bearer admin")
+                        .contentType("application/json").content("{\"roundNo\":8,\"date\":\"2026-11-08\"}"))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.roundNo").value(8));
+        mvc.perform(put("/api/v1/admin/performance/rounds/7/scores").header("Authorization", "Bearer admin")
+                        .contentType("application/json")
+                        .content("{\"entries\":[{\"memberId\":\"m-1\",\"kind\":\"SCORE\",\"score\":0},{\"memberId\":\"m-2\",\"kind\":\"NO_SCORE\"}]}"))
+                .andExpect(status().isNoContent());
+        mvc.perform(post("/api/v1/admin/performance/members/m-1/donations").header("Authorization", "Bearer admin")
+                        .contentType("application/json").content("{\"total\":6980,\"recordedOn\":\"2026-10-25\"}"))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.total").value(6980));
+        mvc.perform(put("/api/v1/admin/performance/settings").header("Authorization", "Bearer admin")
+                        .contentType("application/json").content("{\"passThreshold\":250}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.passThreshold").value(250));
+    }
+
+    @Test
+    void invalidInputAndConflictsUseTheExistingEnvelope() throws Exception {
+        mvc.perform(get("/api/v1/performance?recentRounds=abc").header("Authorization", "Bearer member"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error.code").value("INVALID_REQUEST"));
+        mvc.perform(put("/api/v1/admin/performance/rounds/07/scores").header("Authorization", "Bearer admin")
+                        .contentType("application/json").content("{\"entries\":[{\"memberId\":\"m-1\",\"kind\":\"ABSENT\"}]}"))
+                .andExpect(status().isBadRequest());
+        when(dao.createRound(any(), any())).thenThrow(new ConflictException());
+        mvc.perform(post("/api/v1/admin/performance/rounds").header("Authorization", "Bearer admin")
+                        .contentType("application/json").content("{\"roundNo\":7,\"date\":\"2026-11-01\"}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("CONFLICT"));
+        when(dao.memberIsActive("left-1")).thenReturn(false);
+        mvc.perform(get("/api/v1/performance/members/left-1/scores").header("Authorization", "Bearer member"))
+                .andExpect(status().isNotFound());
+        doThrow(new DataUnavailableException()).when(dao).saveScores(anyInt(), any(), any());
+        mvc.perform(put("/api/v1/admin/performance/rounds/7/scores").header("Authorization", "Bearer admin")
+                        .contentType("application/json").content("{\"entries\":[{\"memberId\":\"m-1\",\"kind\":\"ABSENT\"}]}"))
+                .andExpect(status().isServiceUnavailable());
+    }
+
+    private static List<MockHttpServletRequestBuilder> writes() {
+        return List.of(post("/api/v1/admin/performance/rounds").content("{\"roundNo\":8,\"date\":\"2026-11-08\"}"),
+                patch("/api/v1/admin/performance/rounds/8").content("{\"date\":\"2026-11-09\"}"),
+                put("/api/v1/admin/performance/rounds/7/scores").content("{\"entries\":[{\"memberId\":\"m-1\",\"kind\":\"ABSENT\"}]}"),
+                post("/api/v1/admin/performance/members/m-1/donations").content("{\"total\":1,\"recordedOn\":\"2026-10-25\"}"),
+                put("/api/v1/admin/performance/settings").content("{\"passThreshold\":250}"));
+    }
+
+    @SpringBootConfiguration
+    @EnableAutoConfiguration
+    @Import({SecurityConfiguration.class, FirebaseBearerTokenFilter.class, ApiErrorWriter.class, ApiExceptionHandler.class,
+            PerformanceController.class, PerformanceAdminController.class, PerformanceService.class})
+    static class TestApplication {
+        @Bean PerformanceDao dao() { return mock(PerformanceDao.class); }
+        @Bean MemberService members() { return mock(MemberService.class); }
+        @Bean com.burapa.guildseedfinder.common.cache.ReadCaches caches() { return com.burapa.guildseedfinder.common.cache.ReadCaches.disabled(); }
+        @Bean IdTokenVerifier verifier() {
+            return token -> switch (token) {
+                case "admin", "member", "inactive" -> token;
+                default -> throw new BadCredentialsException("Invalid test token");
+            };
+        }
+        @Bean UserProfileResolver profiles() {
+            return uid -> switch (uid) {
+                case "admin" -> new UserProfile(uid, "admin1", UserRole.ADMIN, null, true);
+                case "member" -> new UserProfile(uid, "member1", UserRole.MEMBER, "m-1", true);
+                default -> throw new AccessDeniedException("Inactive test profile");
+            };
+        }
+    }
+}

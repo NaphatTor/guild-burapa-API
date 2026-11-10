@@ -1,6 +1,16 @@
 package com.burapa.guildseedfinder.admin;
 
-import com.burapa.guildseedfinder.auth.*;
+import com.burapa.guildseedfinder.auth.Model.UserProfile;
+import com.burapa.guildseedfinder.auth.Model.UserRole;
+
+import com.burapa.guildseedfinder.admin.account.service.*;
+import com.burapa.guildseedfinder.admin.account.Model.PendingAccount;
+import com.burapa.guildseedfinder.admin.member.service.*;
+import com.burapa.guildseedfinder.admin.account.controller.AdminAccountController;
+import com.burapa.guildseedfinder.admin.member.controller.AdminMemberController;
+
+import com.burapa.guildseedfinder.registration.service.RegistrationService;
+
 import com.burapa.guildseedfinder.common.error.*;
 import com.google.api.core.ApiFutures;
 import com.google.cloud.firestore.*;
@@ -29,12 +39,12 @@ class RegistrationServiceTest {
     void setup() throws Exception {
         db = mock(Firestore.class); auth = mock(FirebaseAuth.class); tx = mock(Transaction.class);
         firebaseUser = mock(UserRecord.class);
-        var provider = mock(UserInfo.class);
+        com.google.firebase.auth.UserInfo provider = mock(UserInfo.class);
         when(provider.getProviderId()).thenReturn("google.com"); when(provider.getEmail()).thenReturn("member@example.test");
         when(firebaseUser.getProviderData()).thenReturn(new UserInfo[]{provider});
         when(auth.getUser("new-user")).thenReturn(firebaseUser);
-        var requests = mock(CollectionReference.class); var users = mock(CollectionReference.class);
-        var usernames = mock(CollectionReference.class); var members = mock(CollectionReference.class);
+        com.google.cloud.firestore.CollectionReference requests = mock(CollectionReference.class); com.google.cloud.firestore.CollectionReference users = mock(CollectionReference.class);
+        com.google.cloud.firestore.CollectionReference usernames = mock(CollectionReference.class); com.google.cloud.firestore.CollectionReference members = mock(CollectionReference.class);
         when(db.collection("registrations")).thenReturn(requests); when(db.collection("users")).thenReturn(users);
         when(db.collection("usernames")).thenReturn(usernames); when(db.collection("members")).thenReturn(members);
         requestRef = mock(DocumentReference.class); userRef = mock(DocumentReference.class);
@@ -60,7 +70,7 @@ class RegistrationServiceTest {
     }
 
     @Test void submissionStoresPendingWithoutCreatingAnAuthorizedProfile() {
-        var result = service.submit("new-user", Map.of("gameName", " Player "));
+        RegistrationService.Registration result = service.submit("new-user", Map.of("gameName", " Player "));
         assertEquals("PENDING", result.status()); assertEquals("Player", result.gameName());
         verify(tx).create(eq(requestRef), argThat((Map<String, Object> values) -> "PENDING".equals(values.get("status"))
                 && !values.containsKey("role") && !values.containsKey("active")));
@@ -91,7 +101,7 @@ class RegistrationServiceTest {
 
     @Test void approvalCreatesOnlyMemberAndCommitsMappingWithRequest() {
         when(request.exists()).thenReturn(true);
-        var result = service.approve(admin, "new-user", Map.of("username", "NewMember", "memberId", "m1"));
+        com.burapa.guildseedfinder.auth.Model.UserProfile result = service.approve(admin, "new-user", Map.of("username", "NewMember", "memberId", "m1"));
         assertEquals(UserRole.MEMBER, result.role()); assertTrue(result.active()); assertEquals("m1", result.memberId());
         verify(tx).create(eq(userRef), argThat((Map<String, Object> values) -> "MEMBER".equals(values.get("role")) && Boolean.TRUE.equals(values.get("active"))));
         verify(tx).create(eq(indexRef), any());
@@ -100,7 +110,7 @@ class RegistrationServiceTest {
 
     @Test void duplicateMemberAndUsernameCannotBeClaimed() {
         when(request.exists()).thenReturn(true);
-        var existing = mock(QueryDocumentSnapshot.class); when(existing.getString("memberId")).thenReturn("m1");
+        com.google.cloud.firestore.QueryDocumentSnapshot existing = mock(QueryDocumentSnapshot.class); when(existing.getString("memberId")).thenReturn("m1");
         when(allUsers.getDocuments()).thenReturn(List.of(existing));
         assertThrows(ConflictException.class, () -> service.approve(admin, "new-user", Map.of("username", "newmember", "memberId", "m1")));
         when(existing.getString("memberId")).thenReturn("m2"); when(existing.getString("username")).thenReturn(" NewMember ");

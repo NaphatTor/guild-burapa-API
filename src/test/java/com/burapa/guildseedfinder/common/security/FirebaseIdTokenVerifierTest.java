@@ -1,6 +1,10 @@
 package com.burapa.guildseedfinder.common.security;
 
-import com.burapa.guildseedfinder.auth.*;
+import com.burapa.guildseedfinder.auth.controller.AuthController;
+import com.burapa.guildseedfinder.auth.Model.UserProfile;
+import com.burapa.guildseedfinder.auth.Model.UserRole;
+import com.burapa.guildseedfinder.auth.service.UserProfileResolver;
+
 import com.burapa.guildseedfinder.common.error.ApiErrorWriter;
 import com.google.firebase.ErrorCode;
 import com.google.firebase.auth.*;
@@ -69,7 +73,7 @@ class FirebaseIdTokenVerifierTest {
         return new FirebaseAuthException(code, "sdk-private-detail", null, null, authCode);
     }
     private void assertFailure(int expected, String code) throws Exception {
-        var result = mvc.perform(get("/api/v1/auth/me").header("Authorization", "Bearer fixture-token"))
+        org.springframework.test.web.servlet.ResultActions result = mvc.perform(get("/api/v1/auth/me").header("Authorization", "Bearer fixture-token"))
                 .andExpect(status().is(expected)).andExpect(jsonPath("$.error.code").value(code))
                 .andExpect(content().string(not(containsString("sdk-private-detail"))))
                 .andExpect(content().string(not(containsString("fixture-token"))))

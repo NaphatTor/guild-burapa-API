@@ -23,8 +23,8 @@ class FirebaseConfigurationTest {
 
     @Test
     void onlyBurapaProjectIsAccepted() {
-        try (var factory = Validation.buildDefaultValidatorFactory()) {
-            var validator = factory.getValidator();
+        try (jakarta.validation.ValidatorFactory factory = Validation.buildDefaultValidatorFactory()) {
+            jakarta.validation.Validator validator = factory.getValidator();
             assertTrue(validator.validate(new FirebaseProperties("burapa-ed6dd", false)).isEmpty());
             assertFalse(validator.validate(new FirebaseProperties("another-project", false)).isEmpty());
             assertFalse(validator.validate(new FirebaseProperties(null, false)).isEmpty());

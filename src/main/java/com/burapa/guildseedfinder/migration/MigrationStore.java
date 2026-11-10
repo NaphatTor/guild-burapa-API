@@ -33,13 +33,13 @@ public final class MigrationStore {
     /** เทียบแผนกับข้อมูลใน Emulator โดยไม่เขียน นับรายการใหม่/เดิม และบันทึก error/warning ลงแผน */
     public Result inspect(MigrationPlan plan) throws Exception {
         int newMembers = 0, newFlowers = 0, newSeeds = 0, oldSeeds = 0, updatedMembers = 0;
-        var allMembers = await(db.collection("members").get()).getDocuments();
-        for (var member : plan.members.values()) {
-            var sameName = allMembers.stream().filter(doc -> member.gameName().equals(doc.get("gameName"))).toList();
+        java.util.List<com.google.cloud.firestore.QueryDocumentSnapshot> allMembers = await(db.collection("members").get()).getDocuments();
+        for (com.burapa.guildseedfinder.migration.MigrationPlan.Member member : plan.members.values()) {
+            java.util.List<com.google.cloud.firestore.QueryDocumentSnapshot> sameName = allMembers.stream().filter(doc -> member.gameName().equals(doc.get("gameName"))).toList();
             if (sameName.size() > 1 || (!member.mapped() && sameName.stream().anyMatch(doc -> !doc.getId().equals(member.memberId()))))
                 plan.error("EXISTING_MEMBER_REQUIRES_EXPLICIT_MAPPING", "members");
-            var reference = db.collection("members").document(member.memberId());
-            var document = await(reference.get());
+            com.google.cloud.firestore.DocumentReference reference = db.collection("members").document(member.memberId());
+            com.google.cloud.firestore.DocumentSnapshot document = await(reference.get());
             if (!document.exists()) newMembers++;
             else {
                 version(document);
@@ -50,15 +50,15 @@ public final class MigrationStore {
                 if (!Objects.equals(document.get("gameName"), member.gameName()) || !Objects.equals(document.get("nickname"), member.nickname())
                   || !Objects.equals(document.get("active"), member.active())) plan.warn("EXISTING_MEMBER_METADATA_PRESERVED", "members");
             }
-            var current = await(reference.collection("seeds").get()).getDocuments();
-            var union = new HashSet<String>(); current.forEach(seed -> union.add(seed.getId()));
+            java.util.List<com.google.cloud.firestore.QueryDocumentSnapshot> current = await(reference.collection("seeds").get()).getDocuments();
+            java.util.HashSet<String> union = new HashSet<String>(); current.forEach(seed -> union.add(seed.getId()));
             int before = newSeeds;
             for (String id : plan.seeds.get(member.gameName())) { if (union.add(id)) newSeeds++; else oldSeeds++; }
             if (document.exists() && newSeeds > before) updatedMembers++;
             if (union.size() > 400) plan.error("EXISTING_AND_IMPORTED_SEEDS_EXCEED_400", "memberSeeds");
         }
-        for (var flower : plan.flowers.values()) {
-            var document = await(db.collection("flowers").document(flower.flowerId()).get());
+        for (com.burapa.guildseedfinder.migration.MigrationPlan.Flower flower : plan.flowers.values()) {
+            com.google.cloud.firestore.DocumentSnapshot document = await(db.collection("flowers").document(flower.flowerId()).get());
             if (!document.exists()) newFlowers++;
             else {
                 if (!(document.get("name") instanceof String name) || name.isBlank() || !(document.get("active") instanceof Boolean)) plan.error("INVALID_EXISTING_FLOWER", "flowers");
@@ -76,53 +76,53 @@ public final class MigrationStore {
         inspect(plan);
         if (plan.errors() != 0) throw new IllegalArgumentException("EMULATOR_PREFLIGHT_FAILED");
         int memberCreated = 0, flowerCreated = 0, seedCreated = 0, seedUnchanged = 0, memberUpdated = 0;
-        var createdIds = new HashSet<String>();
-        for (var member : plan.members.values()) {
-            var reference = db.collection("members").document(member.memberId());
+        java.util.HashSet<String> createdIds = new HashSet<String>();
+        for (com.burapa.guildseedfinder.migration.MigrationPlan.Member member : plan.members.values()) {
+            com.google.cloud.firestore.DocumentReference reference = db.collection("members").document(member.memberId());
             boolean created = await(db.runTransaction(tx -> {
-                var existing = tx.get(reference).get();
+                com.google.cloud.firestore.DocumentSnapshot existing = tx.get(reference).get();
                 if (existing.exists()) {
                     version(existing);
                     if (!member.gameName().equals(existing.get("gameName")) && !member.mapped()) throw new IllegalStateException("MEMBER_ID_IDENTITY_CONFLICT");
                     return false;
                 }
-                var data = new HashMap<String, Object>(); data.put("gameName", member.gameName()); data.put("nickname", member.nickname());
+                java.util.HashMap<String,Object> data = new HashMap<String, Object>(); data.put("gameName", member.gameName()); data.put("nickname", member.nickname());
                 data.put("active", member.active()); data.put("seedVersion", 0L); data.put("createdAt", FieldValue.serverTimestamp()); data.put("updatedAt", FieldValue.serverTimestamp());
                 tx.create(reference, data); return true;
             }));
             if (created) { memberCreated++; createdIds.add(member.memberId()); }
         }
-        for (var flower : plan.flowers.values()) {
-            var reference = db.collection("flowers").document(flower.flowerId());
+        for (com.burapa.guildseedfinder.migration.MigrationPlan.Flower flower : plan.flowers.values()) {
+            com.google.cloud.firestore.DocumentReference reference = db.collection("flowers").document(flower.flowerId());
             boolean created = await(db.runTransaction(tx -> {
-                var existing = tx.get(reference).get();
+                com.google.cloud.firestore.DocumentSnapshot existing = tx.get(reference).get();
                 if (existing.exists()) {
                     if (!flower.normalizedName().equals(existing.get("normalizedName"))) throw new IllegalStateException("FLOWER_ID_CONFLICT");
                     return false;
                 }
-                var data = new HashMap<String, Object>(); data.put("name", flower.name()); data.put("normalizedName", flower.normalizedName()); data.put("active", true);
+                java.util.HashMap<String,Object> data = new HashMap<String, Object>(); data.put("name", flower.name()); data.put("normalizedName", flower.normalizedName()); data.put("active", true);
                 data.put("createdByUid", null); data.put("migrationSource", "legacy-export-v1");
                 data.put("createdAt", FieldValue.serverTimestamp()); data.put("updatedAt", FieldValue.serverTimestamp());
                 tx.create(reference, data); return true;
             }));
             if (created) flowerCreated++;
         }
-        for (var member : plan.members.values()) {
-            var reference = db.collection("members").document(member.memberId());
+        for (com.burapa.guildseedfinder.migration.MigrationPlan.Member member : plan.members.values()) {
+            com.google.cloud.firestore.DocumentReference reference = db.collection("members").document(member.memberId());
             int added = await(db.runTransaction(tx -> {
-                var existing = tx.get(reference).get(); long version = version(existing);
-                var current = tx.get(reference.collection("seeds")).get().getDocuments();
-                var ids = new HashSet<String>(); current.forEach(seed -> ids.add(seed.getId()));
-                var missing = new ArrayList<String>();
+                com.google.cloud.firestore.DocumentSnapshot existing = tx.get(reference).get(); long version = version(existing);
+                java.util.List<com.google.cloud.firestore.QueryDocumentSnapshot> current = tx.get(reference.collection("seeds")).get().getDocuments();
+                java.util.HashSet<String> ids = new HashSet<String>(); current.forEach(seed -> ids.add(seed.getId()));
+                java.util.ArrayList<String> missing = new ArrayList<String>();
                 for (String id : plan.seeds.get(member.gameName())) if (ids.add(id)) missing.add(id);
                 if (ids.size() > 400) throw new IllegalStateException("TOO_MANY_SEEDS");
                 for (String id : missing) {
-                    var flower = tx.get(db.collection("flowers").document(id)).get();
+                    com.google.cloud.firestore.DocumentSnapshot flower = tx.get(db.collection("flowers").document(id)).get();
                     if (!Boolean.TRUE.equals(flower.get("active"))) throw new IllegalStateException("INACTIVE_FLOWER_REQUIRES_REVIEW");
                 }
                 for (String id : missing) tx.create(reference.collection("seeds").document(id), Map.of("flowerId", id, "createdAt", FieldValue.serverTimestamp()));
                 if (!missing.isEmpty()) tx.update(reference, Map.of("seedVersion", version + 1, "updatedAt", FieldValue.serverTimestamp()));
-                if (!missing.isEmpty()) com.burapa.guildseedfinder.inventory.InventorySummary.markStale(tx, db); // ให้สรุปคลังถูกสร้างใหม่ในการอ่านครั้งถัดไป
+                if (!missing.isEmpty()) com.burapa.guildseedfinder.inventory.service.InventorySummary.markStale(tx, db); // ให้สรุปคลังถูกสร้างใหม่ในการอ่านครั้งถัดไป
                 return missing.size();
             }));
             seedCreated += added; seedUnchanged += plan.seeds.get(member.gameName()).size() - added;

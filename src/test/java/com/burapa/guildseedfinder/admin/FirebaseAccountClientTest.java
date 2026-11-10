@@ -1,6 +1,12 @@
 package com.burapa.guildseedfinder.admin;
 
-import com.burapa.guildseedfinder.auth.UserRole;
+import com.burapa.guildseedfinder.admin.account.service.*;
+import com.burapa.guildseedfinder.admin.account.Model.PendingAccount;
+import com.burapa.guildseedfinder.admin.member.service.*;
+import com.burapa.guildseedfinder.admin.account.controller.AdminAccountController;
+import com.burapa.guildseedfinder.admin.member.controller.AdminMemberController;
+
+import com.burapa.guildseedfinder.auth.Model.UserRole;
 import com.burapa.guildseedfinder.common.error.ConflictException;
 import com.burapa.guildseedfinder.common.error.DataUnavailableException;
 import com.burapa.guildseedfinder.common.error.ResourceNotFoundException;
@@ -37,8 +43,8 @@ class FirebaseAccountClientTest {
 
     @Test
     void missingUserIsCreatedButSdkFailuresAreSanitized() throws Exception {
-        var missing = error(AuthErrorCode.USER_NOT_FOUND);
-        var unavailable = error(null);
+        FirebaseAuthException missing = error(AuthErrorCode.USER_NOT_FOUND);
+        FirebaseAuthException unavailable = error(null);
         when(auth.getUser("uid")).thenThrow(missing);
         client.ensureUser(pending, "test123"); verify(auth).createUser(any());
         when(auth.updateUser(any())).thenThrow(unavailable);
@@ -48,7 +54,7 @@ class FirebaseAccountClientTest {
     @Test
     void resetPasswordRevokesRefreshTokensAfterTheChange() throws Exception {
         client.resetPassword("uid", "test123");
-        var order = org.mockito.Mockito.inOrder(auth);
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(auth);
         order.verify(auth).updateUser(any());
         order.verify(auth).revokeRefreshTokens("uid");
     }
@@ -61,13 +67,13 @@ class FirebaseAccountClientTest {
 
     @Test
     void missingResetTargetMapsToNotFound() throws Exception {
-        var missing = error(AuthErrorCode.USER_NOT_FOUND);
+        FirebaseAuthException missing = error(AuthErrorCode.USER_NOT_FOUND);
         when(auth.updateUser(any())).thenThrow(missing);
         assertThrows(ResourceNotFoundException.class, () -> client.resetPassword("uid", "test123"));
     }
 
     private static FirebaseAuthException error(AuthErrorCode code) {
-        var error = mock(FirebaseAuthException.class); when(error.getAuthErrorCode()).thenReturn(code);
+        FirebaseAuthException error = mock(FirebaseAuthException.class); when(error.getAuthErrorCode()).thenReturn(code);
         when(error.getMessage()).thenReturn("sensitive SDK detail"); return error;
     }
 }

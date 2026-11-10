@@ -31,7 +31,7 @@ public final class ProductionMigrationCli {
 
     /** ตรวจ argument กับ environment (ต้องระบุโปรเจกต์ ไฟล์ input hash ตรงกัน ห้ามมี Emulator) คืน Options */
     static Options parse(String[] args, Map<String, String> env) throws Exception {
-        var values = new HashMap<String, String>(); boolean apply = false;
+        java.util.HashMap<String,String> values = new HashMap<String, String>(); boolean apply = false;
         for (int i = 0; i < args.length; i++) {
             if (args[i].equals("--apply")) { if (apply) throw new IllegalArgumentException(); apply = true; continue; }
             if (!Set.of("--project", "--database", "--input", "--sha256", "--report", "--backup").contains(args[i])
@@ -75,10 +75,10 @@ public final class ProductionMigrationCli {
         byte[] bytes = Files.readAllBytes(options.input());
         if (!options.sha256().equals(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes))))
             throw new IllegalArgumentException("SOURCE_HASH_MISMATCH");
-        var value = StrictJson.parse(new String(bytes, java.nio.charset.StandardCharsets.UTF_8));
+        com.google.gson.JsonElement value = StrictJson.parse(new String(bytes, java.nio.charset.StandardCharsets.UTF_8));
         if (!value.isJsonObject()) throw new IllegalArgumentException();
         // Same stable member/flower mapping as the confirmed Emulator import; no inferred remapping.
-        var plan = MigrationPlan.parse(List.of(value.getAsJsonObject()), Map.of());
+        com.burapa.guildseedfinder.migration.MigrationPlan plan = MigrationPlan.parse(List.of(value.getAsJsonObject()), Map.of());
         if (plan.errors() != 0 || plan.warnings() != 0 || plan.duplicates.values().stream().anyMatch(n -> n != 0)
             || plan.members.size() != 13 || plan.flowers.size() != 65 || plan.seedCount() != 79)
             throw new IllegalArgumentException("CONFIRMED_STARTER_ONLY");
@@ -87,24 +87,24 @@ public final class ProductionMigrationCli {
 
     /** รัน production: ตรวจแผนกับ Firestore เขียนรายงาน ถ้า --apply จะสำรองข้อมูลก่อนแล้วเขียนแผน */
     private static void execute(Options options) throws Exception {
-        var plan = readStarter(options);
+        com.burapa.guildseedfinder.migration.MigrationPlan plan = readStarter(options);
         // ADC is loaded by Google's SDK only. No credential parsing, serialization or printing here.
         GoogleCredentials credentials = GoogleCredentials.getApplicationDefault();
         if (!(credentials instanceof ServiceAccountCredentials account) || !options.project().equals(account.getProjectId()))
             throw new IllegalArgumentException("CREDENTIAL_PROJECT_MISMATCH");
         try (Firestore db = FirestoreOptions.newBuilder().setProjectId(options.project()).setDatabaseId(options.database())
                 .setCredentials(credentials).build().getService()) {
-            var store = new MigrationStore(db);
-            var changes = store.inspect(plan);
-            for (var document : db.collection("flowers").get().get(30, TimeUnit.SECONDS).getDocuments()) {
+            com.burapa.guildseedfinder.migration.MigrationStore store = new MigrationStore(db);
+            com.burapa.guildseedfinder.migration.MigrationStore.Result changes = store.inspect(plan);
+            for (com.google.cloud.firestore.QueryDocumentSnapshot document : db.collection("flowers").get().get(30, TimeUnit.SECONDS).getDocuments()) {
                 Object name = document.get("normalizedName");
                 if (name instanceof String normalized && plan.flowers.values().stream()
                         .anyMatch(f -> f.normalizedName().equals(normalized) && !f.flowerId().equals(document.getId())))
                     plan.error("EXISTING_NONCANONICAL_FLOWER_ID", "flowers");
             }
-            var users = db.collection("users").get().get(30, TimeUnit.SECONDS).getDocuments();
+            java.util.List<com.google.cloud.firestore.QueryDocumentSnapshot> users = db.collection("users").get().get(30, TimeUnit.SECONDS).getDocuments();
             long admins = users.stream().filter(d -> "ADMIN".equals(d.get("role")) && Boolean.TRUE.equals(d.get("active"))).count();
-            var report = new LinkedHashMap<String, Object>();
+            java.util.LinkedHashMap<String,Object> report = new LinkedHashMap<String, Object>();
             report.put("project", options.project()); report.put("database", options.database());
             report.put("sourceSha256", options.sha256()); report.put("generatedAt", Instant.now().toString());
             report.put("mode", options.apply() ? "production-apply-preflight" : "production-dry-run");
@@ -115,8 +115,8 @@ public final class ProductionMigrationCli {
             if (plan.errors() != 0 || plan.warnings() != 0) throw new IllegalArgumentException("TARGET_CONFLICT_REVIEW_REQUIRED");
             if (options.apply()) {
                 // Snapshot every document/subcollection before the first write, including existing account profiles.
-                var snapshot = new JsonObject(); var documents = new JsonArray();
-                for (var collection : db.listCollections()) snapshotCollection(collection, documents);
+                com.google.gson.JsonObject snapshot = new JsonObject(); com.google.gson.JsonArray documents = new JsonArray();
+                for (com.google.cloud.firestore.CollectionReference collection : db.listCollections()) snapshotCollection(collection, documents);
                 snapshot.addProperty("project", options.project()); snapshot.addProperty("database", options.database());
                 snapshot.addProperty("capturedAt", Instant.now().toString()); snapshot.add("documents", documents);
                 writeNew(options.backup(), snapshot);
@@ -139,14 +139,14 @@ public final class ProductionMigrationCli {
     }
     /** สำรองเอกสารของ collection รวม subcollection ลง array (เกิน 5000 รายการโยน error) */
     private static void snapshotCollection(CollectionReference collection, JsonArray result) throws Exception {
-        for (var reference : collection.listDocuments()) {
+        for (com.google.cloud.firestore.DocumentReference reference : collection.listDocuments()) {
             if (result.size() >= 5000) throw new IllegalStateException("BACKUP_REVIEW_SIZE_LIMIT");
-            var document = reference.get().get(30, TimeUnit.SECONDS);
+            com.google.cloud.firestore.DocumentSnapshot document = reference.get().get(30, TimeUnit.SECONDS);
             if (document.exists()) {
-                var row = new JsonObject(); row.addProperty("path", reference.getPath());
+                com.google.gson.JsonObject row = new JsonObject(); row.addProperty("path", reference.getPath());
                 row.add("fields", backupValue(document.getData())); result.add(row);
             }
-            for (var child : reference.listCollections()) snapshotCollection(child, result);
+            for (com.google.cloud.firestore.CollectionReference child : reference.listCollections()) snapshotCollection(child, result);
         }
     }
     /** แปลงค่าจาก Firestore เป็น JSON สำหรับสำรอง รองรับ Timestamp, reference, GeoPoint, Blob */
@@ -156,12 +156,12 @@ public final class ProductionMigrationCli {
         if (value instanceof Boolean flag) return new JsonPrimitive(flag);
         if (value instanceof Number number) return new JsonPrimitive(number);
         if (value instanceof Map<?, ?> map) {
-            var object = new JsonObject(); map.forEach((k, v) -> object.add(k.toString(), backupValue(v))); return object;
+            com.google.gson.JsonObject object = new JsonObject(); map.forEach((k, v) -> object.add(k.toString(), backupValue(v))); return object;
         }
         if (value instanceof List<?> list) {
-            var array = new JsonArray(); list.forEach(v -> array.add(backupValue(v))); return array;
+            com.google.gson.JsonArray array = new JsonArray(); list.forEach(v -> array.add(backupValue(v))); return array;
         }
-        var typed = new JsonObject();
+        com.google.gson.JsonObject typed = new JsonObject();
         if (value instanceof com.google.cloud.Timestamp timestamp) {
             typed.addProperty("$firestoreType", "timestamp"); typed.addProperty("seconds", timestamp.getSeconds()); typed.addProperty("nanos", timestamp.getNanos());
         } else if (value instanceof DocumentReference reference) {

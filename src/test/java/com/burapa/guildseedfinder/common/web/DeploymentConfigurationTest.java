@@ -10,15 +10,15 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Resolve real profile files without creating Firebase clients or reading credentials. */
 class DeploymentConfigurationTest {
     private MockEnvironment profile(String name) throws Exception {
-        var environment = new MockEnvironment();
-        var loader = new YamlPropertySourceLoader();
-        for (var source : loader.load("base", new ClassPathResource("application.yml"))) environment.getPropertySources().addLast(source);
-        for (var source : loader.load(name, new ClassPathResource("application-" + name + ".yml"))) environment.getPropertySources().addFirst(source);
+        MockEnvironment environment = new MockEnvironment();
+        YamlPropertySourceLoader loader = new YamlPropertySourceLoader();
+        for (org.springframework.core.env.PropertySource<?> source : loader.load("base", new ClassPathResource("application.yml"))) environment.getPropertySources().addLast(source);
+        for (org.springframework.core.env.PropertySource<?> source : loader.load(name, new ClassPathResource("application-" + name + ".yml"))) environment.getPropertySources().addFirst(source);
         return environment;
     }
 
     @Test void liveRequiresExplicitCorsAndBindsThePublicInterface() throws Exception {
-        var environment = profile("live");
+        MockEnvironment environment = profile("live");
         assertEquals("0.0.0.0", environment.getRequiredProperty("server.address"));
         assertEquals("10000", environment.getRequiredProperty("server.port"));
         assertEquals("false", environment.getRequiredProperty("app.firebase.emulator"));
@@ -28,7 +28,7 @@ class DeploymentConfigurationTest {
     }
 
     @Test void liveUsesPlatformPortAheadOfTheFallbackServerPort() throws Exception {
-        var environment = profile("live");
+        MockEnvironment environment = profile("live");
         environment.setProperty("SERVER_PORT", "8084");
         assertEquals("8084", environment.getRequiredProperty("server.port"));
         environment.setProperty("PORT", "12345");
@@ -36,7 +36,7 @@ class DeploymentConfigurationTest {
     }
 
     @Test void localKeepsLoopbackAndTheExistingEmulatorSettings() throws Exception {
-        var environment = profile("local");
+        MockEnvironment environment = profile("local");
         assertEquals("127.0.0.1", environment.getRequiredProperty("server.address"));
         assertEquals("8082", environment.getRequiredProperty("server.port"));
         assertEquals("true", environment.getRequiredProperty("app.firebase.emulator"));

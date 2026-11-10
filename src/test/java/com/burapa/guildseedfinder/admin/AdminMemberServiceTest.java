@@ -1,9 +1,17 @@
 package com.burapa.guildseedfinder.admin;
 
-import com.burapa.guildseedfinder.auth.UserProfile;
-import com.burapa.guildseedfinder.auth.UserRole;
+import com.burapa.guildseedfinder.admin.common.AdminRequests;
+
+import com.burapa.guildseedfinder.admin.account.service.*;
+import com.burapa.guildseedfinder.admin.account.Model.PendingAccount;
+import com.burapa.guildseedfinder.admin.member.service.*;
+import com.burapa.guildseedfinder.admin.account.controller.AdminAccountController;
+import com.burapa.guildseedfinder.admin.member.controller.AdminMemberController;
+
+import com.burapa.guildseedfinder.auth.Model.UserProfile;
+import com.burapa.guildseedfinder.auth.Model.UserRole;
 import com.burapa.guildseedfinder.common.error.InvalidRequestException;
-import com.burapa.guildseedfinder.member.MemberSummary;
+import com.burapa.guildseedfinder.member.Model.MemberSummary;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.security.access.AccessDeniedException;
@@ -20,10 +28,10 @@ class AdminMemberServiceTest {
 
     @Test
     void createsNormalizedMemberAndPatchesStatus() {
-        var expected = new MemberSummary("id", "Player", null, true, 0);
+        MemberSummary expected = new MemberSummary("id", "Player", null, true, 0);
         when(dao.create(any())).thenReturn(expected);
         assertEquals(expected, service.create(AdminAccountServiceTest.ADMIN, Map.of("gameName", " Player ")));
-        var captor = ArgumentCaptor.forClass(AdminRequests.MemberCreate.class);
+        ArgumentCaptor<com.burapa.guildseedfinder.admin.common.AdminRequests.MemberCreate> captor = ArgumentCaptor.forClass(AdminRequests.MemberCreate.class);
         verify(dao).create(captor.capture()); assertEquals("Player", captor.getValue().gameName());
         service.patch(AdminAccountServiceTest.ADMIN, "id", Map.of("active", false));
         verify(dao).patch(eq("id"), argThat(patch -> Boolean.FALSE.equals(patch.active())));
@@ -31,7 +39,7 @@ class AdminMemberServiceTest {
 
     @Test
     void rejectsMemberActorAndProtectedFieldsBeforeWrite() {
-        var member = new UserProfile("u", "member1", UserRole.MEMBER, "id", true);
+        UserProfile member = new UserProfile("u", "member1", UserRole.MEMBER, "id", true);
         assertThrows(AccessDeniedException.class, () -> service.create(member, Map.of("gameName", "Player")));
         assertThrows(AccessDeniedException.class, () -> service.patch(member, "id", Map.of("active", false)));
         assertThrows(InvalidRequestException.class, () -> service.patch(AdminAccountServiceTest.ADMIN, "id", Map.of("seedVersion", 0)));

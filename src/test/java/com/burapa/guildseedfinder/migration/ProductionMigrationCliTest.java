@@ -17,27 +17,27 @@ class ProductionMigrationCliTest {
         return path;
     }
     private JsonObject starter() {
-        var root = MigrationPlanTest.document("Fixture 0", List.of("Flower 0"));
-        var members = new JsonArray(); var seeds = new JsonArray(); var flowers = new JsonArray();
+        com.google.gson.JsonObject root = MigrationPlanTest.document("Fixture 0", List.of("Flower 0"));
+        com.google.gson.JsonArray members = new JsonArray(); com.google.gson.JsonArray seeds = new JsonArray(); com.google.gson.JsonArray flowers = new JsonArray();
         for (int i = 0; i < 65; i++) flowers.add("Flower " + i);
         for (int i = 0; i < 13; i++) {
-            var fixture = MigrationPlanTest.document("Fixture " + i, java.util.stream.IntStream.range(0, i == 0 ? 7 : 6)
+            com.google.gson.JsonObject fixture = MigrationPlanTest.document("Fixture " + i, java.util.stream.IntStream.range(0, i == 0 ? 7 : 6)
                 .mapToObj(n -> "Flower " + n).toList());
-            var member = fixture.getAsJsonArray("members").get(0).getAsJsonObject(); member.addProperty("legacyId", "fixture-" + i);
+            com.google.gson.JsonObject member = fixture.getAsJsonArray("members").get(0).getAsJsonObject(); member.addProperty("legacyId", "fixture-" + i);
             members.add(member); seeds.add(fixture.getAsJsonArray("memberSeeds").get(0));
         }
         root.add("members", members); root.add("flowers", flowers); root.add("memberSeeds", seeds); return root;
     }
     private String[] arguments(String... extra) throws Exception {
-        var args = new ArrayList<>(List.of("--project", "burapa-ed6dd", "--database", "(default)", "--input", input().toString(),
+        java.util.ArrayList<String> args = new ArrayList<>(List.of("--project", "burapa-ed6dd", "--database", "(default)", "--input", input().toString(),
             "--sha256", HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(input()))),
             "--report", temporary.resolve("migration-private/report.json").toString()));
         args.addAll(List.of(extra)); return args.toArray(String[]::new);
     }
     @Test void defaultsToDryRunAndAcceptsOnlyConfirmedStarterWithoutLoadingCredentials() throws Exception {
-        var options = ProductionMigrationCli.parse(arguments(), Map.of());
+        com.burapa.guildseedfinder.migration.ProductionMigrationCli.Options options = ProductionMigrationCli.parse(arguments(), Map.of());
         assertFalse(options.apply()); assertNull(options.backup());
-        var plan = ProductionMigrationCli.readStarter(options);
+        com.burapa.guildseedfinder.migration.MigrationPlan plan = ProductionMigrationCli.readStarter(options);
         assertEquals(13, plan.members.size()); assertEquals(65, plan.flowers.size()); assertEquals(79, plan.seedCount());
         assertEquals(MigrationPlan.stableMemberId("Fixture 0"), plan.members.get("Fixture 0").memberId());
         assertFalse(Files.exists(options.report()));
@@ -73,14 +73,14 @@ class ProductionMigrationCliTest {
     }
     @Test void malformedOrDifferentStarterSetsFailEvenWhenHashMatches() throws Exception {
         Files.writeString(input(), "{}");
-        var options = ProductionMigrationCli.parse(arguments(), Map.of());
+        com.burapa.guildseedfinder.migration.ProductionMigrationCli.Options options = ProductionMigrationCli.parse(arguments(), Map.of());
         assertThrows(Exception.class, () -> ProductionMigrationCli.readStarter(options));
-        var duplicate = starter(); duplicate.getAsJsonArray("flowers").add("Flower 0"); Files.writeString(input(), duplicate.toString());
-        var duplicateOptions = ProductionMigrationCli.parse(arguments(), Map.of());
+        com.google.gson.JsonObject duplicate = starter(); duplicate.getAsJsonArray("flowers").add("Flower 0"); Files.writeString(input(), duplicate.toString());
+        com.burapa.guildseedfinder.migration.ProductionMigrationCli.Options duplicateOptions = ProductionMigrationCli.parse(arguments(), Map.of());
         assertThrows(Exception.class, () -> ProductionMigrationCli.readStarter(duplicateOptions));
     }
     @Test void backupKeepsNanosecondsAndNullsWithoutReflectingOverSdkObjects() {
-        var value = ProductionMigrationCli.backupValue(new HashMap<>() {{ put("time", Timestamp.ofTimeSecondsAndNanos(123, 456)); put("nickname", null); }}).getAsJsonObject();
+        com.google.gson.JsonObject value = ProductionMigrationCli.backupValue(new HashMap<>() {{ put("time", Timestamp.ofTimeSecondsAndNanos(123, 456)); put("nickname", null); }}).getAsJsonObject();
         assertEquals(123, value.getAsJsonObject("time").get("seconds").getAsLong());
         assertEquals(456, value.getAsJsonObject("time").get("nanos").getAsInt());
         assertTrue(value.get("nickname").isJsonNull());

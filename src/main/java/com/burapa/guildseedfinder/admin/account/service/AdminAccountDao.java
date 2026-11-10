@@ -1,0 +1,212 @@
+package com.burapa.guildseedfinder.admin.account.service;
+
+import com.burapa.guildseedfinder.admin.account.Model.PendingAccount;
+import com.burapa.guildseedfinder.admin.common.AdminRequests;
+import com.burapa.guildseedfinder.admin.common.AdminFirestore;
+import com.burapa.guildseedfinder.admin.common.AdminAccess;
+import com.burapa.guildseedfinder.auth.Model.UserProfile;
+import com.burapa.guildseedfinder.auth.Model.UserRole;
+import com.burapa.guildseedfinder.common.error.ConflictException;
+import com.burapa.guildseedfinder.common.error.DataUnavailableException;
+import com.burapa.guildseedfinder.common.error.InvalidRequestException;
+import com.burapa.guildseedfinder.common.error.ResourceNotFoundException;
+import com.google.cloud.firestore.DocumentReference;
+import com.google.cloud.firestore.DocumentSnapshot;
+import com.google.cloud.firestore.QueryDocumentSnapshot;
+import com.google.cloud.firestore.QuerySnapshot;
+import com.google.cloud.firestore.FieldValue;
+import com.google.cloud.firestore.Firestore;
+import com.google.cloud.firestore.Transaction;
+import org.springframework.stereotype.Repository;
+
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+
+@Repository
+public class AdminAccountDao {
+    private final Firestore firestore;
+
+    /** รับ Firestore มาใช้อ่านและเขียนข้อมูลบัญชี */
+    public AdminAccountDao(Firestore firestore) { this.firestore = firestore; }
+
+    /** จองชื่อผู้ใช้ใน usernames (PROVISIONING) ด้วย transaction ถ้าชื่อซ้ำโยน Conflict */
+    public PendingAccount reserve(AdminRequests.AccountCreate request) {
+        DocumentReference index = firestore.collection("usernames").document(request.username());
+        String proposedUid = UUID.randomUUID().toString();
+        return AdminFirestore.await(firestore.runTransaction(transaction -> {
+            DocumentSnapshot reservation = transaction.get(index).get();
+            requireMember(transaction, request.memberId());
+            if (reservation.exists()) {
+                String uid = reservation.getString("uid");
+                if (!"PROVISIONING".equals(reservation.getString("state")) || uid == null
+                        || !request.username().equals(reservation.getString("username"))
+                        || !request.role().name().equals(reservation.getString("role"))
+                        || !Objects.equals(request.memberId(), reservation.getString("memberId")))
+                    throw new ConflictException();
+                return new PendingAccount(uid, request.username(), request.role(), request.memberId());
+            }
+            // Cover existing manually provisioned profiles that predate the username reservation index.
+            QuerySnapshot existingUsers = transaction.get(firestore.collection("users")).get();
+            for (QueryDocumentSnapshot user : existingUsers.getDocuments()) {
+                Object raw = user.get("username");
+                if (raw instanceof String username
+                        && request.username().equals(username.trim().toLowerCase(Locale.ROOT)))
+                    throw new ConflictException();
+            }
+            PendingAccount pending = new PendingAccount(proposedUid, request.username(), request.role(), request.memberId());
+            Map<String, Object> values = metadata(pending);
+            values.put("state", "PROVISIONING");
+            values.put("createdAt", FieldValue.serverTimestamp());
+            values.put("updatedAt", FieldValue.serverTimestamp());
+            transaction.create(index, values);
+            return pending;
+        }));
+    }
+
+    /** สร้างโปรไฟล์ users แบบยังไม่ active หรือตรวจว่าโปรไฟล์เดิมตรงกับที่จองไว้ */
+    public void prepare(PendingAccount pending) {
+        DocumentReference user = firestore.collection("users").document(pending.uid());
+        AdminFirestore.await(firestore.runTransaction(transaction -> {
+            String state = requireReservation(transaction, pending);
+            DocumentSnapshot existing = transaction.get(user).get();
+            requireMember(transaction, pending.memberId());
+            if (existing.exists()) {
+                requireMatchingProfile(existing, pending);
+                if (!"ACTIVE".equals(state) && !Boolean.TRUE.equals(existing.get("provisioning")))
+                    throw new ConflictException();
+            } else {
+                if (!"PROVISIONING".equals(state)) throw new DataUnavailableException();
+                Map<String, Object> values = metadata(pending);
+                values.put("internalEmail", pending.internalEmail());
+                values.put("active", false);
+                values.put("provisioning", true);
+                values.put("createdAt", FieldValue.serverTimestamp());
+                values.put("updatedAt", FieldValue.serverTimestamp());
+                transaction.create(user, values);
+            }
+            return null;
+        }));
+    }
+
+    /** เปิดใช้งานบัญชี (active=true) และเปลี่ยนสถานะการจองเป็น ACTIVE ใน transaction */
+    public UserProfile activate(PendingAccount pending) {
+        DocumentReference user = firestore.collection("users").document(pending.uid());
+        DocumentReference index = firestore.collection("usernames").document(pending.username());
+        return AdminFirestore.await(firestore.runTransaction(transaction -> {
+            String state = requireReservation(transaction, pending);
+            DocumentSnapshot existing = transaction.get(user).get();
+            requireMember(transaction, pending.memberId());
+            if (!existing.exists()) throw new DataUnavailableException();
+            requireMatchingProfile(existing, pending);
+            if ("ACTIVE".equals(state)) return profile(existing);
+            if (!Boolean.TRUE.equals(existing.get("provisioning"))) throw new ConflictException();
+            transaction.update(user, Map.of("active", true, "provisioning", false, "updatedAt", FieldValue.serverTimestamp()));
+            transaction.update(index, Map.of("state", "ACTIVE", "updatedAt", FieldValue.serverTimestamp()));
+            return new UserProfile(pending.uid(), pending.username(), pending.role(), pending.memberId(), true);
+        }));
+    }
+
+    /** อ่านโปรไฟล์ผู้ใช้ตาม uid ถ้าไม่พบหรือกำลัง provisioning จะโยน exception */
+    public UserProfile get(String uid) {
+        DocumentSnapshot document = AdminFirestore.await(firestore.collection("users").document(uid).get());
+        return managedProfile(document);
+    }
+
+    /** แก้ role, memberId, active ของบัญชีใน transaction และกัน ADMIN active คนสุดท้ายถูกลดสิทธิ์ */
+    public UserProfile patch(String uid, AdminRequests.AccountPatch patch) {
+        DocumentReference reference = firestore.collection("users").document(uid);
+        return AdminFirestore.await(firestore.runTransaction(transaction -> {
+            DocumentSnapshot document = transaction.get(reference).get();
+            UserProfile current = managedProfile(document);
+            UserProfile desired = AdminRequests.merge(current, patch);
+            requireMember(transaction, desired.memberId());
+            // The last active ADMIN cannot be demoted or deactivated (self included): no API path could restore access.
+            if (isActiveAdmin(current) && !isActiveAdmin(desired)) requireAnotherActiveAdmin(transaction, uid);
+            Map<String, Object> values = new HashMap<>();
+            values.put("role", desired.role().name());
+            values.put("memberId", desired.memberId());
+            values.put("active", desired.active());
+            values.put("updatedAt", FieldValue.serverTimestamp());
+            transaction.update(reference, values);
+            return desired;
+        }));
+    }
+
+    /** เช็กว่าโปรไฟล์เป็น ADMIN ที่ยัง active */
+    private static boolean isActiveAdmin(UserProfile profile) { return profile.active() && profile.role() == UserRole.ADMIN; }
+
+    /**
+     * Reads the active-ADMIN set inside the same transaction as the write. Firestore serializes two transactions that read and
+     * change this set, so two ADMINs demoting each other at once cannot both succeed: the later retry sees only one left.
+     */
+    private void requireAnotherActiveAdmin(Transaction transaction, String changingUid) throws Exception {
+        QuerySnapshot admins = transaction.get(firestore.collection("users")
+                .whereEqualTo("role", UserRole.ADMIN.name()).whereEqualTo("active", true)).get();
+        if (admins.getDocuments().stream().noneMatch(admin -> !admin.getId().equals(changingUid))) throw new ConflictException();
+    }
+
+    /** ตรวจว่าการจองชื่อผู้ใช้ตรงกับบัญชีที่รอสร้าง แล้วคืน state (PROVISIONING หรือ ACTIVE) */
+    private String requireReservation(Transaction transaction, PendingAccount pending) throws Exception {
+        DocumentSnapshot document = transaction.get(firestore.collection("usernames").document(pending.username())).get();
+        if (!document.exists() || !pending.uid().equals(document.get("uid"))
+                || !pending.username().equals(document.get("username"))
+                || !pending.role().name().equals(document.get("role"))
+                || !Objects.equals(pending.memberId(), document.get("memberId"))) throw new ConflictException();
+        Object state = document.get("state");
+        if (!(state instanceof String text) || !(text.equals("PROVISIONING") || text.equals("ACTIVE")))
+            throw new DataUnavailableException();
+        return text;
+    }
+
+    /** ตรวจว่า member ที่อ้างถึงมีอยู่จริง (ข้ามถ้า memberId เป็น null) */
+    private void requireMember(Transaction transaction, String memberId) throws Exception {
+        if (memberId == null) return;
+        DocumentSnapshot document = transaction.get(firestore.collection("members").document(memberId)).get();
+        if (!document.exists()) throw new InvalidRequestException();
+    }
+
+    /** สร้าง Map ข้อมูลพื้นฐาน (uid, username, role, memberId) สำหรับบันทึกลง Firestore */
+    private static Map<String, Object> metadata(PendingAccount pending) {
+        Map<String, Object> result = new HashMap<>();
+        result.put("uid", pending.uid());
+        result.put("username", pending.username());
+        result.put("role", pending.role().name());
+        result.put("memberId", pending.memberId());
+        return result;
+    }
+
+    /** แปลงเอกสารเป็น UserProfile โดยโยน exception ถ้าไม่พบหรือยัง provisioning อยู่ */
+    private static UserProfile managedProfile(DocumentSnapshot document) {
+        if (!document.exists()) throw new ResourceNotFoundException();
+        if (Boolean.TRUE.equals(document.get("provisioning"))) throw new ConflictException();
+        return profile(document);
+    }
+
+    /** ตรวจว่าโปรไฟล์ที่เก็บไว้ตรงกับบัญชีที่รอสร้าง ถ้าไม่ตรงโยน Conflict */
+    private static void requireMatchingProfile(DocumentSnapshot document, PendingAccount pending) {
+        UserProfile stored = profile(document);
+        if (!stored.uid().equals(pending.uid()) || !stored.username().equals(pending.username())
+                || stored.role() != pending.role() || !Objects.equals(stored.memberId(), pending.memberId()))
+            throw new ConflictException();
+    }
+
+    /** แปลงเอกสาร Firestore เป็น UserProfile พร้อมตรวจข้อมูล ถ้าผิดปกติโยน DataUnavailable */
+    private static UserProfile profile(DocumentSnapshot document) {
+        Map<String, Object> data = document.getData();
+        if (data == null || !document.getId().equals(data.get("uid"))
+                || !(data.get("username") instanceof String username) || !username.matches("[A-Za-z0-9._-]{3,50}")
+                || !(data.get("role") instanceof String roleName)
+                || !(data.get("active") instanceof Boolean active)) throw new DataUnavailableException();
+        UserRole role;
+        try { role = UserRole.valueOf(roleName); }
+        catch (IllegalArgumentException exception) { throw new DataUnavailableException(); }
+        Object member = data.get("memberId");
+        if ((member != null && !(member instanceof String))
+                || (role == UserRole.MEMBER && (!(member instanceof String text) || text.isBlank())))
+            throw new DataUnavailableException();
+        return new UserProfile(document.getId(), username, role, (String) member, active);
+    }
+}

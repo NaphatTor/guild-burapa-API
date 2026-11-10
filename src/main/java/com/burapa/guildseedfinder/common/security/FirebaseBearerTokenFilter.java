@@ -1,6 +1,6 @@
 package com.burapa.guildseedfinder.common.security;
 
-import com.burapa.guildseedfinder.auth.UserProfileResolver;
+import com.burapa.guildseedfinder.auth.service.UserProfileResolver;
 import com.burapa.guildseedfinder.common.error.DataUnavailableException;
 import com.burapa.guildseedfinder.common.error.ApiErrorCode;
 import com.burapa.guildseedfinder.common.error.ApiErrorWriter;
@@ -39,7 +39,7 @@ public class FirebaseBearerTokenFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        var headers = Collections.list(request.getHeaders(HttpHeaders.AUTHORIZATION));
+        java.util.ArrayList<String> headers = Collections.list(request.getHeaders(HttpHeaders.AUTHORIZATION));
         if (headers.isEmpty()) {
             chain.doFilter(request, response);
             return;
@@ -57,11 +57,11 @@ public class FirebaseBearerTokenFilter extends OncePerRequestFilter {
             // This identity has no application roles and cannot authorize inventory or admin requests.
             boolean onboarding = request.getRequestURI().equals(request.getContextPath() + "/api/v1/auth/registration")
                     && (request.getMethod().equals("GET") || request.getMethod().equals("POST"));
-            var profile = onboarding ? null : profiles.requireActive(uid);
-            var authentication = UsernamePasswordAuthenticationToken.authenticated(onboarding ? uid : profile, null,
+            com.burapa.guildseedfinder.auth.Model.UserProfile profile = onboarding ? null : profiles.requireActive(uid);
+            UsernamePasswordAuthenticationToken authentication = UsernamePasswordAuthenticationToken.authenticated(onboarding ? uid : profile, null,
                     onboarding ? List.of() : List.of(new SimpleGrantedAuthority("ROLE_" + profile.role().name())));
             authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-            var context = SecurityContextHolder.createEmptyContext();
+            org.springframework.security.core.context.SecurityContext context = SecurityContextHolder.createEmptyContext();
             context.setAuthentication(authentication);
             SecurityContextHolder.setContext(context);
         } catch (AuthenticationException exception) {

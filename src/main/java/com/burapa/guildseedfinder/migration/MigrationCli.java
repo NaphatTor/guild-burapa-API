@@ -16,7 +16,7 @@ public final class MigrationCli {
     /** ตรวจ argument สร้างแผน (inspect/apply กับ Emulator ถ้าสั่ง) เขียนรายงาน คืน exit code */
     static int run(String[] args) {
         try {
-            var inputs = new ArrayList<Path>(); Path mappingsFile = null, report = null; boolean apply = false, emulator = false;
+            java.util.ArrayList<java.nio.file.Path> inputs = new ArrayList<Path>(); Path mappingsFile = null, report = null; boolean apply = false, emulator = false;
             for (int i = 0; i < args.length; i++) {
                 switch (args[i]) {
                     case "--input" -> inputs.add(Path.of(args[++i]));
@@ -33,29 +33,29 @@ public final class MigrationCli {
             boolean privatePath = false; for (Path part : report) if (part.toString().equals("migration-private")) privatePath = true;
             if (!privatePath || Files.exists(report)) throw new IllegalArgumentException("NEW_PRIVATE_REPORT_PATH_REQUIRED");
             for (Path input : inputs) if (input.toAbsolutePath().normalize().equals(report)) throw new IllegalArgumentException("REPORT_MUST_NOT_OVERWRITE_SOURCE");
-            var mappings = new LinkedHashMap<String, String>();
+            java.util.LinkedHashMap<String,String> mappings = new LinkedHashMap<String, String>();
             if (mappingsFile != null) {
-                var object = read(mappingsFile);
+                com.google.gson.JsonObject object = read(mappingsFile);
                 if (!object.keySet().equals(Set.of("members")) || !object.get("members").isJsonObject()) throw new IllegalArgumentException("INVALID_MAPPINGS");
-                for (var entry : object.getAsJsonObject("members").entrySet()) {
+                for (java.util.Map.Entry<String,com.google.gson.JsonElement> entry : object.getAsJsonObject("members").entrySet()) {
                     if (!entry.getValue().isJsonPrimitive() || !entry.getValue().getAsJsonPrimitive().isString() || !MigrationPlan.validId(entry.getValue().getAsString())) throw new IllegalArgumentException("INVALID_MAPPINGS");
                     mappings.put(entry.getKey(), entry.getValue().getAsString());
                 }
             }
-            var documents = new ArrayList<JsonObject>(); for (Path input : inputs) documents.add(read(input));
-            var plan = MigrationPlan.parse(documents, mappings);
+            java.util.ArrayList<com.google.gson.JsonObject> documents = new ArrayList<JsonObject>(); for (Path input : inputs) documents.add(read(input));
+            com.burapa.guildseedfinder.migration.MigrationPlan plan = MigrationPlan.parse(documents, mappings);
             MigrationStore.Result changes = null;
             if (emulator && plan.errors() == 0) {
-                try (var db = MigrationStore.connect(System.getenv("FIRESTORE_EMULATOR_HOST"))) {
-                    var store = new MigrationStore(db);
+                try (com.google.cloud.firestore.Firestore db = MigrationStore.connect(System.getenv("FIRESTORE_EMULATOR_HOST"))) {
+                    com.burapa.guildseedfinder.migration.MigrationStore store = new MigrationStore(db);
                     changes = store.inspect(plan);
                     if (apply && plan.errors() == 0) changes = store.apply(plan);
                 }
             }
-            var counts = new LinkedHashMap<String, Object>();
+            java.util.LinkedHashMap<String,Object> counts = new LinkedHashMap<String, Object>();
             counts.put("members", plan.members.size()); counts.put("flowers", plan.flowers.size()); counts.put("seeds", plan.seedCount());
             counts.put("invalidIssues", plan.errors()); counts.put("warnings", plan.warnings()); counts.put("duplicates", plan.duplicates);
-            var result = new LinkedHashMap<String, Object>(); result.put("schemaVersion", 1); result.put("generatedAt", Instant.now().toString());
+            java.util.LinkedHashMap<String,Object> result = new LinkedHashMap<String, Object>(); result.put("schemaVersion", 1); result.put("generatedAt", Instant.now().toString());
             result.put("mode", apply ? "emulator-apply" : emulator ? "emulator-dry-run" : "offline-dry-run");
             result.put("counts", counts); result.put("changes", changes); result.put("issues", plan.issues);
             result.put("memberMapping", plan.members.values());
@@ -71,7 +71,7 @@ public final class MigrationCli {
     /** อ่านไฟล์เป็น JSON แบบ strict ต้องเป็น object เดียวและไม่เกิน 10,000,000 ไบต์ */
     private static JsonObject read(Path path) throws Exception {
         if (Files.size(path) > 10_000_000) throw new IllegalArgumentException("INPUT_TOO_LARGE");
-        var value = StrictJson.parse(Files.readString(path));
+        com.google.gson.JsonElement value = StrictJson.parse(Files.readString(path));
         if (!value.isJsonObject()) throw new IllegalArgumentException("EXPECTED_OBJECT");
         return value.getAsJsonObject();
     }
