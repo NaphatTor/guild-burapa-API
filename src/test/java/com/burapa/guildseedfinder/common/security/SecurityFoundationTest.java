@@ -39,6 +39,9 @@ import java.util.Map;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import com.burapa.guildseedfinder.flower.Model.FlowerName;
+import java.util.List;
+import org.springframework.web.bind.annotation.PostMapping;
 
 @SpringBootTest(classes = SecurityFoundationTest.TestApplication.class)
 @AutoConfigureMockMvc
@@ -243,21 +246,21 @@ class SecurityFoundationTest {
     static class TestMemberService extends MemberService {
         boolean fail;
         TestMemberService() { super(null); }
-        @Override public java.util.List<MemberSummary> listActive() {
+        @Override public List<MemberSummary> listActive() {
             if (fail) throw new DataUnavailableException();
-            return java.util.List.of(new MemberSummary("member-1", "Member One", null, true, 0));
+            return List.of(new MemberSummary("member-1", "Member One", null, true, 0));
         }
     }
 
     static class TestFlowerService extends FlowerService {
         boolean fail;
         TestFlowerService() { super(null); }
-        @Override public java.util.List<FlowerSummary> listActive() {
+        @Override public List<FlowerSummary> listActive() {
             if (fail) throw new DataUnavailableException();
-            return java.util.List.of(new FlowerSummary("flower-1", "Flower One", "flower one", true));
+            return List.of(new FlowerSummary("flower-1", "Flower One", "flower one", true));
         }
         @Override public FlowerSummary create(String name, String uid) {
-            String normalized = com.burapa.guildseedfinder.flower.Model.FlowerName.normalize(name);
+            String normalized = FlowerName.normalize(name);
             if (!"verified-uid".equals(uid)) throw new AssertionError("Unexpected UID");
             return new FlowerSummary("new-flower", name.strip(), normalized, true);
         }
@@ -266,9 +269,9 @@ class SecurityFoundationTest {
     static class TestSeedDao extends SeedDao {
         TestSeedDao() { super(null); }
         @Override public SeedInventory load(String memberId) {
-            return new SeedInventory(memberId, 3, java.util.List.of("flower-1"));
+            return new SeedInventory(memberId, 3, List.of("flower-1"));
         }
-        @Override public SeedInventory save(String memberId, long expectedVersion, java.util.List<String> flowerIds) {
+        @Override public SeedInventory save(String memberId, long expectedVersion, List<String> flowerIds) {
             if (expectedVersion != 3) throw new ConflictException();
             return new SeedInventory(memberId, 4, flowerIds);
         }
@@ -279,7 +282,7 @@ class SecurityFoundationTest {
         @GetMapping("/api/v1/auth/registration")
         Map<String, String> registration(Principal principal) { return Map.of("uid", principal.getName()); }
 
-        @org.springframework.web.bind.annotation.PostMapping("/api/v1/auth/registration")
+        @PostMapping("/api/v1/auth/registration")
         Map<String, String> register(Principal principal) { return Map.of("uid", principal.getName()); }
 
         @GetMapping("/api/v1/test-secured")

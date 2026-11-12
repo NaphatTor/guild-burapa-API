@@ -18,6 +18,9 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
+import com.google.cloud.firestore.QueryDocumentSnapshot;
+import com.google.cloud.firestore.SetOptions;
+import java.util.Map;
 
 /** Regression for A2: flower validation in a seed save is one batched read, not one sequential read per flower. */
 class SeedDaoBatchReadTest {
@@ -74,7 +77,7 @@ class SeedDaoBatchReadTest {
         for (int i = 0; i < 400; i++) { ids.add("f" + i); snapshots.add(flower("f" + i, true, true)); }
         batch(snapshots.toArray(DocumentSnapshot[]::new));
 
-        com.burapa.guildseedfinder.member.Model.SeedInventory result = new SeedDao(firestore).save("m1", 4, ids);
+        SeedInventory result = new SeedDao(firestore).save("m1", 4, ids);
 
         assertEquals(5, result.seedVersion());
         assertEquals(400, result.flowerIds().size());
@@ -82,7 +85,7 @@ class SeedDaoBatchReadTest {
         for (String id : ids) verify(flowers).document(id);
         verify(transaction, never()).get(flowers.document("f0")); // no per-flower single read
         verify(transaction).update(eq(memberRef), any());
-        verify(transaction).set(eq(summaryRef), any(java.util.Map.class), any(com.google.cloud.firestore.SetOptions.class));
+        verify(transaction).set(eq(summaryRef), any(Map.class), any(SetOptions.class));
     }
 
     @Test
@@ -98,14 +101,14 @@ class SeedDaoBatchReadTest {
 
     @Test
     void keepsAFlowerSwitchedOffAfterItWasSavedButRejectsAddingOne() throws Exception {
-        com.google.cloud.firestore.QueryDocumentSnapshot kept = mock(com.google.cloud.firestore.QueryDocumentSnapshot.class);
+        QueryDocumentSnapshot kept = mock(QueryDocumentSnapshot.class);
         when(kept.getId()).thenReturn("old");
         QuerySnapshot current = mock(QuerySnapshot.class);
         when(current.getDocuments()).thenReturn(List.of(kept));
         when(transaction.get(seeds)).thenReturn(ApiFutures.immediateFuture(current));
         batch(flower("new", true, true));
 
-        com.burapa.guildseedfinder.member.Model.SeedInventory result = new SeedDao(firestore).save("m1", 4, List.of("old", "new"));
+        SeedInventory result = new SeedDao(firestore).save("m1", 4, List.of("old", "new"));
 
         assertEquals(5, result.seedVersion());
         verify(flowers, never()).document("old"); // only the added flower is validated
@@ -117,9 +120,9 @@ class SeedDaoBatchReadTest {
 
     @Test
     void emptyListNeedsNoFlowerReadAndStillBumpsOnlyWhenChanged() throws Exception {
-        com.burapa.guildseedfinder.member.Model.SeedInventory result = new SeedDao(firestore).save("m1", 4, List.of());
+        SeedInventory result = new SeedDao(firestore).save("m1", 4, List.of());
         assertEquals(4, result.seedVersion());
         verify(transaction, never()).getAll(any(DocumentReference[].class));
-        verify(transaction, never()).set(any(DocumentReference.class), any(java.util.Map.class), any(com.google.cloud.firestore.SetOptions.class));
+        verify(transaction, never()).set(any(DocumentReference.class), any(Map.class), any(SetOptions.class));
     }
 }

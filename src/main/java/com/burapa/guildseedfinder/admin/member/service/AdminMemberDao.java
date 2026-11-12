@@ -13,6 +13,8 @@ import org.springframework.stereotype.Repository;
 
 import java.util.HashMap;
 import java.util.UUID;
+import com.google.cloud.firestore.DocumentReference;
+import java.util.Map;
 
 @Repository
 public class AdminMemberDao {
@@ -37,7 +39,7 @@ public class AdminMemberDao {
 
     /** แก้ชื่อเกม ชื่อเล่น และสถานะ active ของสมาชิกใน transaction โดยไม่แตะ seedVersion */
     public MemberSummary patch(String memberId, AdminRequests.MemberPatch request) {
-        com.google.cloud.firestore.DocumentReference reference = firestore.collection("members").document(memberId);
+        DocumentReference reference = firestore.collection("members").document(memberId);
         return AdminFirestore.await(firestore.runTransaction(transaction -> {
             DocumentSnapshot document = transaction.get(reference).get();
             MemberSummary current = summary(document);
@@ -58,7 +60,7 @@ public class AdminMemberDao {
     /** แปลงเอกสาร Firestore เป็น MemberSummary พร้อมตรวจข้อมูล ถ้าผิดปกติโยน DataUnavailable */
     private static MemberSummary summary(DocumentSnapshot document) {
         if (!document.exists()) throw new ResourceNotFoundException();
-        java.util.Map<String,Object> data = document.getData();
+        Map<String,Object> data = document.getData();
         if (data == null || !(data.get("gameName") instanceof String name) || name.isBlank() || name.codePointCount(0, name.length()) > 100
                 || !(data.get("active") instanceof Boolean active)
                 || !(data.get("seedVersion") instanceof Number version) || version.longValue() < 0

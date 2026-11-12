@@ -36,6 +36,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import com.burapa.guildseedfinder.common.cache.ReadCaches;
 
 @SpringBootTest(classes = AdminApiTest.TestApplication.class)
 @AutoConfigureMockMvc
@@ -139,7 +140,7 @@ class AdminApiTest {
     static class TestApplication {
         @Bean AdminAccountDao accounts() { return mock(AdminAccountDao.class); }
         @Bean AdminMemberDao members() { return mock(AdminMemberDao.class); }
-        @Bean com.burapa.guildseedfinder.common.cache.ReadCaches caches() { return com.burapa.guildseedfinder.common.cache.ReadCaches.disabled(); }
+        @Bean ReadCaches caches() { return ReadCaches.disabled(); }
         @Bean FirebaseAccountClient firebase() { return mock(FirebaseAccountClient.class); }
         @Bean IdTokenVerifier verifier() {
             return token -> switch (token) {

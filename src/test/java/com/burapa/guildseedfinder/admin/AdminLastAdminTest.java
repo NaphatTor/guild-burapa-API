@@ -20,6 +20,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
+import java.util.ArrayList;
 
 /** Regression for A5: the last active ADMIN cannot be demoted or deactivated, by anyone including that ADMIN. */
 class AdminLastAdminTest {
@@ -30,20 +31,24 @@ class AdminLastAdminTest {
 
     @BeforeEach @SuppressWarnings("unchecked")
     void setup() throws Exception {
-        com.google.cloud.firestore.Firestore db = mock(Firestore.class); tx = mock(Transaction.class);
-        com.google.cloud.firestore.CollectionReference users = mock(CollectionReference.class); userRef = mock(DocumentReference.class);
-        com.google.cloud.firestore.Query byRole = mock(Query.class); com.google.cloud.firestore.Query byRoleAndActive = mock(Query.class);
+        Firestore db = mock(Firestore.class); tx = mock(Transaction.class);
+        CollectionReference users = mock(CollectionReference.class); userRef = mock(DocumentReference.class);
+        Query byRole = mock(Query.class); Query byRoleAndActive = mock(Query.class);
         activeAdmins = mock(QuerySnapshot.class);
         when(db.collection("users")).thenReturn(users);
         when(users.document("admin-1")).thenReturn(userRef);
-        com.google.cloud.firestore.CollectionReference members = mock(CollectionReference.class); com.google.cloud.firestore.DocumentReference memberRef = mock(DocumentReference.class);
-        com.google.cloud.firestore.DocumentSnapshot member = mock(DocumentSnapshot.class); when(member.exists()).thenReturn(true);
+        CollectionReference members = mock(CollectionReference.class); DocumentReference memberRef = mock(DocumentReference.class);
+        DocumentSnapshot member = mock(DocumentSnapshot.class); when(member.exists()).thenReturn(true);
         when(db.collection("members")).thenReturn(members); when(members.document("m1")).thenReturn(memberRef);
         when(tx.get(memberRef)).thenReturn(ApiFutures.immediateFuture(member));
         when(users.whereEqualTo("role", "ADMIN")).thenReturn(byRole);
         when(byRole.whereEqualTo("active", true)).thenReturn(byRoleAndActive);
         when(tx.get(byRoleAndActive)).thenReturn(ApiFutures.immediateFuture(activeAdmins));
-        com.google.cloud.firestore.DocumentSnapshot activeProfile = profile("admin-1", "ADMIN", true);
+        // No other account holds member m1.
+        Query byMember = mock(Query.class); QuerySnapshot noHolders = mock(QuerySnapshot.class);
+        when(users.whereEqualTo("memberId", "m1")).thenReturn(byMember);
+        when(tx.get(byMember)).thenReturn(ApiFutures.immediateFuture(noHolders)); when(noHolders.getDocuments()).thenReturn(List.of());
+        DocumentSnapshot activeProfile = profile("admin-1", "ADMIN", true);
         when(tx.get(userRef)).thenReturn(ApiFutures.immediateFuture(activeProfile));
         when(db.runTransaction(any(Transaction.Function.class))).thenAnswer(invocation -> {
             Transaction.Function<Object> callback = invocation.getArgument(0);
@@ -54,20 +59,20 @@ class AdminLastAdminTest {
     }
 
     private static DocumentSnapshot profile(String uid, String role, boolean active) {
-        com.google.cloud.firestore.DocumentSnapshot snapshot = mock(DocumentSnapshot.class);
+        DocumentSnapshot snapshot = mock(DocumentSnapshot.class);
         when(snapshot.exists()).thenReturn(true); when(snapshot.getId()).thenReturn(uid);
         when(snapshot.getData()).thenReturn(Map.of("uid", uid, "username", "admin.one", "role", role, "active", active));
         return snapshot;
     }
 
     private void setAdmins(String... uids) {
-        java.util.ArrayList<com.google.cloud.firestore.QueryDocumentSnapshot> documents = new java.util.ArrayList<QueryDocumentSnapshot>();
+        ArrayList<QueryDocumentSnapshot> documents = new ArrayList<QueryDocumentSnapshot>();
         for (String uid : uids) documents.add(adminDoc(uid));
         when(activeAdmins.getDocuments()).thenReturn(documents);
     }
 
     private static QueryDocumentSnapshot adminDoc(String uid) {
-        com.google.cloud.firestore.QueryDocumentSnapshot snapshot = mock(QueryDocumentSnapshot.class); when(snapshot.getId()).thenReturn(uid); return snapshot;
+        QueryDocumentSnapshot snapshot = mock(QueryDocumentSnapshot.class); when(snapshot.getId()).thenReturn(uid); return snapshot;
     }
 
     private static AdminRequests.AccountPatch patch(Map<String, Object> body) { return AdminRequests.accountPatch(body); }
@@ -97,7 +102,7 @@ class AdminLastAdminTest {
     @Test
     void changingAnInactiveAdminOrAMemberIsUnaffected() {
         setAdmins();
-        com.google.cloud.firestore.DocumentSnapshot inactiveProfile = profile("admin-1", "ADMIN", false);
+        DocumentSnapshot inactiveProfile = profile("admin-1", "ADMIN", false);
         when(tx.get(userRef)).thenReturn(ApiFutures.immediateFuture(inactiveProfile));
         dao.patch("admin-1", patch(Map.of("role", "MEMBER", "memberId", "m1")));
         verify(tx, never()).get(any(Query.class));

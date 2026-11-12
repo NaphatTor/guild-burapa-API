@@ -23,6 +23,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import com.burapa.guildseedfinder.migration.StrictJson;
+import com.google.cloud.firestore.Firestore;
+import java.util.Comparator;
+import java.util.LinkedHashSet;
 
 /**
  * Separate CLI entry point for importing the guild sheet. It never starts Spring and never reaches production:
@@ -59,13 +63,13 @@ public final class PerformanceImportCli {
             }
             if (master == null || mappingFile == null) throw new IllegalArgumentException("MASTER_AND_MAPPING_REQUIRED");
             report = privateReport(report);
-            com.burapa.guildseedfinder.performance.service.PerformanceImportPlan plan = PerformanceImportPlan.parse(read(master), donations == null ? null : read(donations), mapping(readJson(mappingFile)));
+            PerformanceImportPlan plan = PerformanceImportPlan.parse(read(master), donations == null ? null : read(donations), mapping(readJson(mappingFile)));
             if (payload != null && plan.errors() == 0) writePayload(plan, privateReport(payload));
             Map<String, Object> changes = null;
             boolean applied = false;
             if (emulator && plan.errors() == 0) {
-                try (com.google.cloud.firestore.Firestore db = MigrationStore.connect(System.getenv("FIRESTORE_EMULATOR_HOST"))) {
-                    com.burapa.guildseedfinder.performance.service.PerformanceDao dao = new PerformanceDao(db);
+                try (Firestore db = MigrationStore.connect(System.getenv("FIRESTORE_EMULATOR_HOST"))) {
+                    PerformanceDao dao = new PerformanceDao(db);
                     changes = inspect(plan, dao);
                     if (apply && plan.errors() == 0) { changes = apply(plan, dao); applied = true; }
                 }
@@ -108,7 +112,7 @@ public final class PerformanceImportCli {
         LinkedHashMap<String,Object> scores = new LinkedHashMap<String, Object>();
         plan.scores.forEach((roundNo, writes) -> {
             ArrayList<Map<String,Object>> entries = new ArrayList<Map<String, Object>>();
-            for (com.burapa.guildseedfinder.performance.service.PerformanceRequests.ScoreWrite write : writes) {
+            for (PerformanceRequests.ScoreWrite write : writes) {
                 LinkedHashMap<String,Object> entry = new LinkedHashMap<String, Object>();
                 entry.put("memberId", write.memberId()); entry.put("kind", write.kind().name());
                 if (write.score() != null) entry.put("score", write.score());
@@ -118,7 +122,7 @@ public final class PerformanceImportCli {
         });
         LinkedHashMap<String,Object> donationMap = new LinkedHashMap<String, Object>();
         plan.donations.forEach((memberId, records) -> donationMap.put(memberId, records.stream()
-                .sorted(java.util.Comparator.comparing(DonationRecord::recordedOn))
+                .sorted(Comparator.comparing(DonationRecord::recordedOn))
                 .map(record -> Map.of("total", record.total(), "recordedOn", record.recordedOn())).toList()));
         LinkedHashMap<String,Object> body = new LinkedHashMap<String, Object>();
         body.put("schemaVersion", 1); body.put("rounds", rounds); body.put("scores", scores); body.put("donations", donationMap);
@@ -129,13 +133,13 @@ public final class PerformanceImportCli {
     /** อ่านอย่างเดียว เทียบแผนกับ Emulator นับรอบที่ต้องสร้างและตรวจว่าสมาชิกยัง active */
     static Map<String, Object> inspect(PerformanceImportPlan plan, PerformanceDao dao) {
         int roundsToCreate = 0, roundsExisting = 0;
-        for (com.burapa.guildseedfinder.performance.Model.CompetitionRound round : plan.rounds.values()) {
-            com.burapa.guildseedfinder.performance.Model.CompetitionRound existing = dao.round(round.roundNo());
+        for (CompetitionRound round : plan.rounds.values()) {
+            CompetitionRound existing = dao.round(round.roundNo());
             if (existing == null) roundsToCreate++;
             else if (!existing.date().equals(round.date())) plan.issues.add(new PerformanceImportPlan.Issue("error", "ROUND_DATE_DIFFERS", "รอบ " + round.roundNo()));
             else roundsExisting++;
         }
-        java.util.LinkedHashSet<String> memberIds = new java.util.LinkedHashSet<String>();
+        LinkedHashSet<String> memberIds = new LinkedHashSet<String>();
         plan.scores.values().forEach(list -> list.forEach(write -> memberIds.add(write.memberId())));
         memberIds.addAll(plan.donations.keySet());
         int inactive = 0;
@@ -152,20 +156,20 @@ public final class PerformanceImportCli {
     /** เขียนแผนลง Emulator: สร้างรอบที่ยังไม่มี บันทึกคะแนนเป็นชุด และ import ยอดบริจาคเก่าไปใหม่ */
     static Map<String, Object> apply(PerformanceImportPlan plan, PerformanceDao dao) {
         int created = 0, scoreWrites = 0, snapshots = 0;
-        for (com.burapa.guildseedfinder.performance.Model.CompetitionRound round : plan.rounds.values()) if (dao.round(round.roundNo()) == null) { dao.createRound(round, ACTOR); created++; }
-        for (Map.Entry<Integer,List<com.burapa.guildseedfinder.performance.service.PerformanceRequests.ScoreWrite>> entry : plan.scores.entrySet()) {
+        for (CompetitionRound round : plan.rounds.values()) if (dao.round(round.roundNo()) == null) { dao.createRound(round, ACTOR); created++; }
+        for (Map.Entry<Integer,List<PerformanceRequests.ScoreWrite>> entry : plan.scores.entrySet()) {
             List<PerformanceRequests.ScoreWrite> writes = entry.getValue();
             for (int start = 0; start < writes.size(); start += BATCH) {
-                List<com.burapa.guildseedfinder.performance.service.PerformanceRequests.ScoreWrite> batch = writes.subList(start, Math.min(writes.size(), start + BATCH));
+                List<PerformanceRequests.ScoreWrite> batch = writes.subList(start, Math.min(writes.size(), start + BATCH));
                 dao.saveScores(entry.getKey(), batch, ACTOR);
                 scoreWrites += batch.size();
             }
         }
-        for (Map.Entry<String,List<com.burapa.guildseedfinder.performance.Model.DonationRecord>> entry : plan.donations.entrySet()) {
+        for (Map.Entry<String,List<DonationRecord>> entry : plan.donations.entrySet()) {
             // Oldest first, so "latest" ends on the newest snapshot even on the first run.
-            ArrayList<com.burapa.guildseedfinder.performance.Model.DonationRecord> ordered = new ArrayList<>(entry.getValue());
-            ordered.sort(java.util.Comparator.comparing(DonationRecord::recordedOn));
-            for (com.burapa.guildseedfinder.performance.Model.DonationRecord record : ordered) { dao.importDonation(entry.getKey(), record, ACTOR); snapshots++; }
+            ArrayList<DonationRecord> ordered = new ArrayList<>(entry.getValue());
+            ordered.sort(Comparator.comparing(DonationRecord::recordedOn));
+            for (DonationRecord record : ordered) { dao.importDonation(entry.getKey(), record, ACTOR); snapshots++; }
         }
         LinkedHashMap<String,Object> result = new LinkedHashMap<String, Object>();
         result.put("roundsCreated", created); result.put("scoreEntriesWritten", scoreWrites); result.put("donationSnapshotsWritten", snapshots);
@@ -214,7 +218,7 @@ public final class PerformanceImportCli {
 
     /** อ่านไฟล์เป็น JSON แบบ strict ต้องเป็น object เดียว ไม่เช่นนั้นโยน EXPECTED_OBJECT */
     private static JsonObject readJson(Path path) throws Exception {
-        JsonElement value = com.burapa.guildseedfinder.migration.StrictJson.parse(read(path));
+        JsonElement value = StrictJson.parse(read(path));
         if (!value.isJsonObject()) throw new IllegalArgumentException("EXPECTED_OBJECT");
         return value.getAsJsonObject();
     }

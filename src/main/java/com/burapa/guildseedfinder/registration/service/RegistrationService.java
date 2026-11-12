@@ -6,7 +6,10 @@ import com.burapa.guildseedfinder.admin.common.AdminRequests;
 
 import com.burapa.guildseedfinder.auth.Model.UserProfile;
 import com.burapa.guildseedfinder.auth.Model.UserRole;
+import com.burapa.guildseedfinder.auth.service.UserUniqueness;
 import com.burapa.guildseedfinder.common.error.*;
+import com.burapa.guildseedfinder.common.firebase.DocumentIds;
+import com.burapa.guildseedfinder.common.firebase.InternalEmail;
 import com.google.cloud.firestore.*;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseAuthException;
@@ -14,6 +17,8 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 
 import java.util.*;
+import com.google.firebase.auth.AuthErrorCode;
+import com.google.firebase.auth.UserRecord;
 
 @Service
 public class RegistrationService {
@@ -25,14 +30,14 @@ public class RegistrationService {
 
     public Registration status(String uid) {
         String email = googleEmail(uid);
-        com.google.cloud.firestore.DocumentSnapshot doc = AdminFirestore.await(db.collection("registrations").document(uid).get());
+        DocumentSnapshot doc = AdminFirestore.await(db.collection("registrations").document(uid).get());
         if (doc.exists()) return read(doc);
         boolean hasProfile = AdminFirestore.await(db.collection("users").document(uid).get()).exists();
         return new Registration(uid, "", email, hasProfile ? "BLOCKED" : "NEW", null);
     }
 
     public Registration submit(String uid, Map<String, Object> body) {
-        com.google.firebase.auth.UserRecord account = googleAccount(uid);
+        UserRecord account = googleAccount(uid);
         String email = googleEmail(account);
         if (body == null || !body.keySet().equals(Set.of("gameName", "username"))
                 || !(body.get("gameName") instanceof String name) || name.trim().isEmpty()
@@ -41,13 +46,12 @@ public class RegistrationService {
             throw new InvalidRequestException();
         String gameName = ((String) body.get("gameName")).trim();
         String username = ((String) body.get("username")).trim().toLowerCase(Locale.ROOT);
-        if (!username.matches("[a-z0-9._-]{3,50}")
-                || !com.burapa.guildseedfinder.common.firebase.DocumentIds.usable(username)) throw new InvalidRequestException();
-        com.google.cloud.firestore.DocumentReference ref = db.collection("registrations").document(uid);
-        com.google.cloud.firestore.DocumentReference indexRef = db.collection("usernames").document(username);
+        if (!DocumentIds.isUsername(username)) throw new InvalidRequestException();
+        DocumentReference ref = db.collection("registrations").document(uid);
+        DocumentReference indexRef = db.collection("usernames").document(username);
         Registration registration = AdminFirestore.await(db.runTransaction(tx -> {
-            com.google.cloud.firestore.DocumentSnapshot user = tx.get(db.collection("users").document(uid)).get();
-            com.google.cloud.firestore.DocumentSnapshot existing = tx.get(ref).get();
+            DocumentSnapshot user = tx.get(db.collection("users").document(uid)).get();
+            DocumentSnapshot existing = tx.get(ref).get();
             // Existing, disabled and provisioning profiles must never re-register to regain access.
             if (user.exists()) throw new ConflictException();
             if (existing.exists()) {
@@ -56,12 +60,9 @@ public class RegistrationService {
                     throw new ConflictException();
                 return stored; // Retries never reset a password or reopen a rejected request.
             }
-            com.google.cloud.firestore.DocumentSnapshot index = tx.get(indexRef).get();
-            com.google.cloud.firestore.QuerySnapshot users = tx.get(db.collection("users")).get();
-            if (index.exists() || users.getDocuments().stream().anyMatch(other -> {
-                String otherName = other.getString("username");
-                return otherName != null && username.equals(otherName.trim().toLowerCase(Locale.ROOT));
-            })) throw new ConflictException();
+            DocumentSnapshot index = tx.get(indexRef).get();
+            if (index.exists()) throw new ConflictException();
+            UserUniqueness.requireUnclaimed(tx, db, username, null, null);
             tx.create(indexRef, Map.of("uid", uid, "username", username, "state", "REGISTRATION", "createdAt", FieldValue.serverTimestamp()));
             tx.create(ref, Map.of("uid", uid, "gameName", gameName, "email", email, "username", username,
                     "status", "SETUP", "createdAt", FieldValue.serverTimestamp()));
@@ -71,9 +72,9 @@ public class RegistrationService {
         // was linked to this same Google UID before an admin can see/approve the request.
         if (!"SETUP".equals(registration.status()) || !passwordReady(account, username)) return registration;
         return AdminFirestore.await(db.runTransaction(tx -> {
-            com.google.cloud.firestore.DocumentSnapshot user = tx.get(db.collection("users").document(uid)).get();
-            com.google.cloud.firestore.DocumentSnapshot request = tx.get(ref).get();
-            com.google.cloud.firestore.DocumentSnapshot index = tx.get(indexRef).get();
+            DocumentSnapshot user = tx.get(db.collection("users").document(uid)).get();
+            DocumentSnapshot request = tx.get(ref).get();
+            DocumentSnapshot index = tx.get(indexRef).get();
             if (user.exists() || !request.exists() || !username.equals(request.getString("username"))
                     || !gameName.equals(request.getString("gameName"))) throw new ConflictException();
             if (!"SETUP".equals(request.getString("status"))) return read(request);
@@ -91,36 +92,53 @@ public class RegistrationService {
 
     public void reject(UserProfile actor, String uid) {
         AdminAccess.require(actor); AdminRequests.uid(uid);
-        com.google.cloud.firestore.DocumentReference ref = db.collection("registrations").document(uid);
-        AdminFirestore.await(db.runTransaction(tx -> {
-            com.google.cloud.firestore.DocumentSnapshot doc = tx.get(ref).get();
+        DocumentReference ref = db.collection("registrations").document(uid);
+        String released = AdminFirestore.await(db.runTransaction(tx -> {
+            DocumentSnapshot doc = tx.get(ref).get();
             if (!doc.exists()) throw new ResourceNotFoundException();
-            if ("REJECTED".equals(doc.getString("status"))) return null;
-            if (!"PENDING".equals(doc.getString("status"))) throw new ConflictException();
-            tx.update(ref, Map.of("status", "REJECTED", "reviewedBy", actor.uid(), "updatedAt", FieldValue.serverTimestamp()));
+            String status = doc.getString("status");
+            if (!"REJECTED".equals(status) && !"PENDING".equals(status)) throw new ConflictException();
+            // Read the reservation before any write. A rejected applicant never gets the name back, so free it for others.
+            String chosen = doc.getString("username");
+            DocumentReference indexRef = chosen == null ? null : db.collection("usernames").document(chosen);
+            DocumentSnapshot index = indexRef == null ? null : tx.get(indexRef).get();
+            if ("PENDING".equals(status))
+                tx.update(ref, Map.of("status", "REJECTED", "reviewedBy", actor.uid(), "updatedAt", FieldValue.serverTimestamp()));
+            if (index != null && index.exists() && uid.equals(index.getString("uid")) && "REGISTRATION".equals(index.getString("state"))) {
+                tx.delete(indexRef);
+                return chosen;
+            }
             return null;
         }));
+        if (released != null) unlinkPassword(uid);
+    }
+
+    /** ถอดรหัสผ่านที่ผู้สมัครผูกไว้ เพื่อให้อีเมลภายในของชื่อที่ปล่อยแล้วถูกใช้ซ้ำได้ ทำแบบพยายามเต็มที่ ล้มเหลวไม่กระทบผลปฏิเสธ */
+    private void unlinkPassword(String uid) {
+        try {
+            auth.updateUser(new UserRecord.UpdateRequest(uid).setProvidersToUnlink(List.of("password")));
+        } catch (FirebaseAuthException | RuntimeException ignored) {
+            // The username stays reusable in Firestore; a leftover Auth email only makes that one name fail at setup.
+        }
     }
 
     public UserProfile approve(UserProfile actor, String uid, Map<String, Object> body) {
         AdminAccess.require(actor); AdminRequests.uid(uid);
         if (body == null || !body.keySet().equals(Set.of("username", "memberId"))
-                || !(body.get("username") instanceof String raw) || !(body.get("memberId") instanceof String member))
+                || !(body.get("username") instanceof String rawUsername) || !(body.get("memberId") instanceof String rawMemberId))
             throw new InvalidRequestException();
-        String username = ((String) body.get("username")).trim().toLowerCase(Locale.ROOT);
-        if (!username.matches("[a-z0-9._-]{3,50}")
-                || !com.burapa.guildseedfinder.common.firebase.DocumentIds.usable(username)) throw new InvalidRequestException();
-        String memberId = AdminRequests.memberId((String) body.get("memberId"));
-        com.google.firebase.auth.UserRecord account = googleAccount(uid);
-        com.google.cloud.firestore.DocumentReference ref = db.collection("registrations").document(uid);
-        com.google.cloud.firestore.DocumentReference userRef = db.collection("users").document(uid);
-        com.google.cloud.firestore.DocumentReference indexRef = db.collection("usernames").document(username);
+        String username = rawUsername.trim().toLowerCase(Locale.ROOT);
+        if (!DocumentIds.isUsername(username)) throw new InvalidRequestException();
+        String memberId = AdminRequests.memberId(rawMemberId);
+        UserRecord account = applicantAccount(uid);
+        DocumentReference ref = db.collection("registrations").document(uid);
+        DocumentReference userRef = db.collection("users").document(uid);
+        DocumentReference indexRef = db.collection("usernames").document(username);
         return AdminFirestore.await(db.runTransaction(tx -> {
-            com.google.cloud.firestore.DocumentSnapshot request = tx.get(ref).get();
-            com.google.cloud.firestore.DocumentSnapshot user = tx.get(userRef).get();
-            com.google.cloud.firestore.DocumentSnapshot index = tx.get(indexRef).get();
-            com.google.cloud.firestore.DocumentSnapshot memberDoc = tx.get(db.collection("members").document(memberId)).get();
-            com.google.cloud.firestore.QuerySnapshot existingUsers = tx.get(db.collection("users")).get();
+            DocumentSnapshot request = tx.get(ref).get();
+            DocumentSnapshot user = tx.get(userRef).get();
+            DocumentSnapshot index = tx.get(indexRef).get();
+            DocumentSnapshot memberDoc = tx.get(db.collection("members").document(memberId)).get();
             if (!request.exists()) throw new ResourceNotFoundException();
             // Lost approval responses can be retried only for the exact approved mapping.
             if ("APPROVED".equals(request.getString("status")) && user.exists()
@@ -134,13 +152,9 @@ public class RegistrationService {
                         || !uid.equals(index.getString("uid")) || !"REGISTRATION".equals(index.getString("state"))) throw new ConflictException();
             } else if (index.exists()) throw new ConflictException(); // Legacy Google-only request.
             if (!memberDoc.exists() || !Boolean.TRUE.equals(memberDoc.getBoolean("active"))) throw new InvalidRequestException();
-            for (com.google.cloud.firestore.QueryDocumentSnapshot other : existingUsers.getDocuments()) {
-                String otherName = other.getString("username");
-                // A second account must not gain access to an already claimed member's inventory.
-                if (memberId.equals(other.getString("memberId")) || (otherName != null
-                        && username.equals(otherName.trim().toLowerCase(Locale.ROOT)))) throw new ConflictException();
-            }
-            java.util.Map<String,Object> values = Map.<String, Object>of("uid", uid, "username", username, "role", "MEMBER",
+            // A second account must not gain access to an already claimed member's inventory.
+            UserUniqueness.requireUnclaimed(tx, db, username, memberId, null);
+            Map<String,Object> values = Map.<String, Object>of("uid", uid, "username", username, "role", "MEMBER",
                     "memberId", memberId, "active", true, "createdAt", FieldValue.serverTimestamp());
             tx.create(userRef, values);
             Map<String, Object> indexValues = Map.of("uid", uid, "username", username, "role", "MEMBER", "memberId", memberId,
@@ -156,26 +170,38 @@ public class RegistrationService {
         return googleEmail(googleAccount(uid));
     }
 
-    private static String googleEmail(com.google.firebase.auth.UserRecord user) {
+    private static String googleEmail(UserRecord user) {
         return Arrays.stream(user.getProviderData()).filter(provider -> "google.com".equals(provider.getProviderId()))
                 .map(provider -> provider.getEmail()).filter(Objects::nonNull).findFirst()
                 .orElseThrow(() -> new AccessDeniedException("Google account required"));
     }
 
-    private static boolean passwordReady(com.google.firebase.auth.UserRecord user, String username) {
-        return (username + "@burapa-ed6dd.firebaseapp.com").equals(user.getEmail())
+    private static boolean passwordReady(UserRecord user, String username) {
+        return InternalEmail.of(username).equals(user.getEmail())
                 && Arrays.stream(user.getProviderData()).anyMatch(provider -> "password".equals(provider.getProviderId()));
     }
 
-    private com.google.firebase.auth.UserRecord googleAccount(String uid) {
+    /**
+     * บัญชี Google ของผู้สมัครตอนแอดมินอนุมัติ: ถ้าบัญชีถูกปิด ถูกลบ หรือไม่มี Google แล้ว ต้องตอบ 409
+     * ห้ามปล่อย AccessDeniedException (403) ออกไป เพราะหน้าแอดมินจะเข้าใจว่าแอดมินเองเสียสิทธิ์
+     */
+    private UserRecord applicantAccount(String uid) {
+        try {
+            return googleAccount(uid);
+        } catch (AccessDeniedException unavailable) {
+            throw new ConflictException();
+        }
+    }
+
+    private UserRecord googleAccount(String uid) {
         AdminRequests.uid(uid);
         try {
-            com.google.firebase.auth.UserRecord user = auth.getUser(uid);
+            UserRecord user = auth.getUser(uid);
             if (user.isDisabled()) throw new AccessDeniedException("Account disabled");
             googleEmail(user);
             return user;
         } catch (FirebaseAuthException error) {
-            if (error.getAuthErrorCode() == com.google.firebase.auth.AuthErrorCode.USER_NOT_FOUND)
+            if (error.getAuthErrorCode() == AuthErrorCode.USER_NOT_FOUND)
                 throw new AccessDeniedException("Account unavailable");
             throw new DataUnavailableException();
         }

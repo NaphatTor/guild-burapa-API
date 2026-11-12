@@ -39,12 +39,12 @@ class RegistrationServiceTest {
     void setup() throws Exception {
         db = mock(Firestore.class); auth = mock(FirebaseAuth.class); tx = mock(Transaction.class);
         firebaseUser = mock(UserRecord.class);
-        com.google.firebase.auth.UserInfo provider = mock(UserInfo.class);
+        UserInfo provider = mock(UserInfo.class);
         when(provider.getProviderId()).thenReturn("google.com"); when(provider.getEmail()).thenReturn("member@example.test");
         when(firebaseUser.getProviderData()).thenReturn(new UserInfo[]{provider});
         when(auth.getUser("new-user")).thenReturn(firebaseUser);
-        com.google.cloud.firestore.CollectionReference requests = mock(CollectionReference.class); com.google.cloud.firestore.CollectionReference users = mock(CollectionReference.class);
-        com.google.cloud.firestore.CollectionReference usernames = mock(CollectionReference.class); com.google.cloud.firestore.CollectionReference members = mock(CollectionReference.class);
+        CollectionReference requests = mock(CollectionReference.class); CollectionReference users = mock(CollectionReference.class);
+        CollectionReference usernames = mock(CollectionReference.class); CollectionReference members = mock(CollectionReference.class);
         when(db.collection("registrations")).thenReturn(requests); when(db.collection("users")).thenReturn(users);
         when(db.collection("usernames")).thenReturn(usernames); when(db.collection("members")).thenReturn(members);
         requestRef = mock(DocumentReference.class); userRef = mock(DocumentReference.class);
@@ -144,7 +144,7 @@ class RegistrationServiceTest {
 
     @Test void approvalCreatesOnlyMemberAndCommitsMappingWithRequest() {
         when(request.exists()).thenReturn(true);
-        com.burapa.guildseedfinder.auth.Model.UserProfile result = service.approve(admin, "new-user", Map.of("username", "NewMember", "memberId", "m1"));
+        UserProfile result = service.approve(admin, "new-user", Map.of("username", "NewMember", "memberId", "m1"));
         assertEquals(UserRole.MEMBER, result.role()); assertTrue(result.active()); assertEquals("m1", result.memberId());
         verify(tx).create(eq(userRef), argThat((Map<String, Object> values) -> "MEMBER".equals(values.get("role")) && Boolean.TRUE.equals(values.get("active"))));
         verify(tx).create(eq(indexRef), any());
@@ -153,12 +153,36 @@ class RegistrationServiceTest {
 
     @Test void duplicateMemberAndUsernameCannotBeClaimed() {
         when(request.exists()).thenReturn(true);
-        com.google.cloud.firestore.QueryDocumentSnapshot existing = mock(QueryDocumentSnapshot.class); when(existing.getString("memberId")).thenReturn("m1");
+        QueryDocumentSnapshot existing = mock(QueryDocumentSnapshot.class); when(existing.getString("memberId")).thenReturn("m1");
         when(allUsers.getDocuments()).thenReturn(List.of(existing));
         assertThrows(ConflictException.class, () -> service.approve(admin, "new-user", Map.of("username", "newmember", "memberId", "m1")));
         when(existing.getString("memberId")).thenReturn("m2"); when(existing.getString("username")).thenReturn(" NewMember ");
         assertThrows(ConflictException.class, () -> service.approve(admin, "new-user", Map.of("username", "newmember", "memberId", "m1")));
         verify(tx, never()).create(any(), any());
+    }
+
+    @Test void approvingAnApplicantWhoseGoogleAccountIsGoneIsAConflictNotAForbidden() {
+        when(request.exists()).thenReturn(true);
+        when(firebaseUser.isDisabled()).thenReturn(true);
+        // 403 would make the admin page believe the admin lost access.
+        assertThrows(ConflictException.class, () -> service.approve(admin, "new-user", Map.of("username", "newmember", "memberId", "m1")));
+        verify(tx, never()).create(any(), any());
+    }
+
+    @Test void rejectingReleasesTheReservedUsernameAndUnlinksThePassword() throws Exception {
+        reservedRequest("PENDING");
+        service.reject(admin, "new-user");
+        verify(tx).update(eq(requestRef), argThat((Map<String, Object> values) -> "REJECTED".equals(values.get("status"))));
+        verify(tx).delete(indexRef);
+        verify(auth).updateUser(any(UserRecord.UpdateRequest.class));
+    }
+
+    @Test void rejectingNeverReleasesAReservationOwnedBySomeoneElse() throws Exception {
+        reservedRequest("PENDING");
+        when(index.getString("uid")).thenReturn("another-user");
+        service.reject(admin, "new-user");
+        verify(tx, never()).delete(any(DocumentReference.class));
+        verify(auth, never()).updateUser(any(UserRecord.UpdateRequest.class));
     }
 
     @Test void clientsCannotChooseRolesAndNonAdminsCannotApprove() {

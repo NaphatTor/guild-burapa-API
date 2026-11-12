@@ -9,14 +9,13 @@ import com.burapa.guildseedfinder.performance.Model.RoundScore;
 import com.burapa.guildseedfinder.performance.Model.RoundsInfo;
 import com.burapa.guildseedfinder.performance.Model.ScoreEntry;
 
+import com.burapa.guildseedfinder.admin.common.AdminAccess;
 import com.burapa.guildseedfinder.auth.Model.UserProfile;
-import com.burapa.guildseedfinder.auth.Model.UserRole;
 import com.burapa.guildseedfinder.common.cache.ReadCaches;
 import com.burapa.guildseedfinder.common.error.ResourceNotFoundException;
 import com.burapa.guildseedfinder.member.service.MemberService;
 import com.burapa.guildseedfinder.member.Model.MemberSummary;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -103,7 +102,7 @@ public class PerformanceService {
 
     /** สร้างรอบใหม่ ตรวจว่าเป็น ADMIN และตรวจข้อมูลที่ส่งมาก่อนบันทึก */
     public CompetitionRound createRound(UserProfile actor, Map<String, Object> body) {
-        requireAdmin(actor);
+        AdminAccess.require(actor);
         CompetitionRound round = PerformanceRequests.roundCreate(body);
         try {
             return performance.createRound(round, actor.uid());
@@ -114,7 +113,7 @@ public class PerformanceService {
 
     /** แก้วันที่ของรอบ ตรวจว่าเป็น ADMIN และตรวจเลขรอบกับข้อมูลก่อนบันทึก */
     public CompetitionRound updateRound(UserProfile actor, String roundNoPath, Map<String, Object> body) {
-        requireAdmin(actor);
+        AdminAccess.require(actor);
         int roundNo = PerformanceRequests.roundNo(roundNoPath);
         String date = PerformanceRequests.roundPatch(body);
         try {
@@ -126,9 +125,9 @@ public class PerformanceService {
 
     /** บันทึกคะแนนหลายรายการของรอบนั้น ตรวจว่าเป็น ADMIN และตรวจข้อมูลก่อนบันทึก */
     public void saveScores(UserProfile actor, String roundNoPath, Map<String, Object> body) {
-        requireAdmin(actor);
+        AdminAccess.require(actor);
         int roundNo = PerformanceRequests.roundNo(roundNoPath);
-        List<com.burapa.guildseedfinder.performance.service.PerformanceRequests.ScoreWrite> entries = PerformanceRequests.scores(body);
+        List<PerformanceRequests.ScoreWrite> entries = PerformanceRequests.scores(body);
         try {
             performance.saveScores(roundNo, entries, actor.uid());
         } finally {
@@ -138,7 +137,7 @@ public class PerformanceService {
 
     /** เพิ่มยอดบริจาคสะสมให้สมาชิก ตรวจว่าเป็น ADMIN และตรวจข้อมูลก่อนบันทึก */
     public DonationRecord addDonation(UserProfile actor, String memberIdPath, Map<String, Object> body) {
-        requireAdmin(actor);
+        AdminAccess.require(actor);
         String memberId = PerformanceRequests.memberId(memberIdPath);
         DonationRecord donation = PerformanceRequests.donation(body);
         try {
@@ -150,7 +149,7 @@ public class PerformanceService {
 
     /** บันทึกคะแนนเกณฑ์ผ่าน ตรวจว่าเป็น ADMIN และตรวจค่าก่อนบันทึก */
     public int saveThreshold(UserProfile actor, Map<String, Object> body) {
-        requireAdmin(actor);
+        AdminAccess.require(actor);
         int threshold = PerformanceRequests.threshold(body);
         try {
             return performance.saveThreshold(threshold, actor.uid());
@@ -167,11 +166,5 @@ public class PerformanceService {
     /** เรียงคะแนนตามเลขรอบจากน้อยไปมาก */
     private static List<RoundScore> sorted(List<RoundScore> scores) {
         return scores.stream().sorted(Comparator.comparingInt(RoundScore::roundNo)).toList();
-    }
-
-    /** ยอมให้ผ่านเฉพาะ ADMIN ที่ active ไม่เช่นนั้นโยน AccessDeniedException */
-    static void requireAdmin(UserProfile actor) {
-        if (actor == null || !actor.active() || actor.role() != UserRole.ADMIN)
-            throw new AccessDeniedException("Administrator access is required.");
     }
 }

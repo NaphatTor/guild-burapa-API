@@ -5,6 +5,7 @@ import com.burapa.guildseedfinder.performance.Model.DonationRecord;
 import com.burapa.guildseedfinder.performance.Model.ScoreKind;
 
 import com.burapa.guildseedfinder.common.error.InvalidRequestException;
+import com.burapa.guildseedfinder.common.firebase.DocumentIds;
 
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
@@ -50,7 +51,7 @@ final class PerformanceRequests {
         if (!(body.get("entries") instanceof List<?> list) || list.isEmpty() || list.size() > MAX_SCORE_ENTRIES)
             throw new InvalidRequestException();
         HashSet<String> seen = new HashSet<String>();
-        ArrayList<com.burapa.guildseedfinder.performance.service.PerformanceRequests.ScoreWrite> result = new ArrayList<ScoreWrite>();
+        ArrayList<PerformanceRequests.ScoreWrite> result = new ArrayList<ScoreWrite>();
         for (Object item : list) {
             if (!(item instanceof Map<?, ?> raw)) throw new InvalidRequestException();
             @SuppressWarnings("unchecked") Map<String, Object> entry = (Map<String, Object>) raw;
@@ -105,8 +106,7 @@ final class PerformanceRequests {
 
     /** ตรวจ memberId ว่าเป็นข้อความที่ใช้ได้ (ตัวอักษร ตัวเลข . _ -) แล้วคืนค่าเดิม */
     static String memberId(Object value) {
-        if (!(value instanceof String text) || !text.matches("[A-Za-z0-9._-]{1,1500}") || text.equals(".") || text.equals(".."))
-            throw new InvalidRequestException();
+        if (!(value instanceof String text) || !DocumentIds.isMemberId(text)) throw new InvalidRequestException();
         return text;
     }
 

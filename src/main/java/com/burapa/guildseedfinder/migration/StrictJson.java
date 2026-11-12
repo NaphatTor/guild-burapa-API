@@ -10,6 +10,7 @@ import java.io.StringReader;
 import java.util.ArrayDeque;
 import java.util.HashSet;
 import java.util.Set;
+import java.io.IOException;
 
 /** อ่าน JSON แบบ strict และปฏิเสธ key ซ้ำใน object เดียวกัน (Gson ปกติเก็บค่าสุดท้ายและทิ้งค่าแรกเงียบ ๆ) */
 public final class StrictJson {
@@ -17,7 +18,7 @@ public final class StrictJson {
     private StrictJson() {}
 
     /** แปลงข้อความเป็น JSON ต้องมีค่าเดียว ไม่มี key ซ้ำ ไม่เช่นนั้นโยน IllegalArgumentException("DUPLICATE_JSON_KEY") */
-    public static JsonElement parse(String text) throws java.io.IOException {
+    public static JsonElement parse(String text) throws IOException {
         rejectDuplicateKeys(text);
         JsonReader reader = new JsonReader(new StringReader(text));
         reader.setStrictness(Strictness.STRICT);
@@ -27,7 +28,7 @@ public final class StrictJson {
     }
 
     /** เดินผ่าน token ทั้งหมดและจำชื่อ key ของ object ที่เปิดอยู่ทุกชั้น */
-    static void rejectDuplicateKeys(String text) throws java.io.IOException {
+    static void rejectDuplicateKeys(String text) throws IOException {
         JsonReader reader = new JsonReader(new StringReader(text));
         reader.setStrictness(Strictness.STRICT);
         ArrayDeque<Set<String>> stack = new ArrayDeque<Set<String>>();

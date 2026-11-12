@@ -14,6 +14,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import com.google.gson.JsonObject;
 
 /** The offline {@code --payload} hand-over file: only mapped members, no departed names, never overwrites a file. */
 class PerformanceImportPayloadTest {
@@ -35,7 +36,7 @@ class PerformanceImportPayloadTest {
         assertEquals(0, PerformanceImportCli.run(arguments));
 
         String text = Files.readString(payload, StandardCharsets.UTF_8);
-        com.google.gson.JsonObject body = JsonParser.parseString(text).getAsJsonObject();
+        JsonObject body = JsonParser.parseString(text).getAsJsonObject();
         assertEquals(3, body.getAsJsonArray("rounds").size());
         assertEquals(3, body.getAsJsonObject("scores").size());
         assertEquals(2, body.getAsJsonObject("donations").size());

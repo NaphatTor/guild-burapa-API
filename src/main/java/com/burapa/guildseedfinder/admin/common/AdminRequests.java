@@ -3,10 +3,12 @@ package com.burapa.guildseedfinder.admin.common;
 import com.burapa.guildseedfinder.auth.Model.UserProfile;
 import com.burapa.guildseedfinder.auth.Model.UserRole;
 import com.burapa.guildseedfinder.common.error.InvalidRequestException;
+import com.burapa.guildseedfinder.common.firebase.DocumentIds;
 
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import com.burapa.guildseedfinder.flower.Model.FlowerName;
 
 public final class AdminRequests {
     /** ป้องกันการสร้าง instance เพราะเป็น utility class */
@@ -75,15 +77,14 @@ public final class AdminRequests {
     /** ตรวจรูปแบบ uid ถ้าไม่ถูกต้องโยน InvalidRequestException */
     public static String uid(String value) {
         if (value == null || value.isBlank() || value.length() > 128 || value.contains("/")
-                || !com.burapa.guildseedfinder.common.firebase.DocumentIds.usable(value) || value.chars().anyMatch(Character::isISOControl))
+                || !DocumentIds.usable(value) || value.chars().anyMatch(Character::isISOControl))
             throw new InvalidRequestException();
         return value;
     }
 
     /** ตรวจรูปแบบ memberId ถ้าไม่ถูกต้องโยน InvalidRequestException */
     public static String memberId(String value) {
-        if (value == null || !value.matches("[A-Za-z0-9._-]{1,1500}") || !com.burapa.guildseedfinder.common.firebase.DocumentIds.usable(value))
-            throw new InvalidRequestException();
+        if (!DocumentIds.isMemberId(value)) throw new InvalidRequestException();
         return value;
     }
 
@@ -95,7 +96,7 @@ public final class AdminRequests {
     private static String username(Object value) {
         if (!(value instanceof String text)) throw new InvalidRequestException();
         String normalized = text.trim().toLowerCase(Locale.ROOT);
-        if (!normalized.matches("[a-z0-9._-]{3,50}") || !com.burapa.guildseedfinder.common.firebase.DocumentIds.usable(normalized)) throw new InvalidRequestException();
+        if (!DocumentIds.isUsername(normalized)) throw new InvalidRequestException();
         return normalized;
     }
     /** ตรวจว่ารหัสผ่านเป็นข้อความยาว 6 ถึง 20 ตัวอักษร */
@@ -127,7 +128,7 @@ public final class AdminRequests {
     /** ตรวจชื่อเกม (ห้ามว่าง ยาวไม่เกิน 100) แล้วคืนค่าที่ trim */
     private static String name(Object value) {
         if (!(value instanceof String text)) throw new InvalidRequestException();
-        String trimmed = com.burapa.guildseedfinder.flower.Model.FlowerName.stripInvisible(text).replace((char) 0xA0, ' ').strip();
+        String trimmed = FlowerName.stripInvisible(text).replace((char) 0xA0, ' ').strip();
         if (trimmed.isEmpty() || trimmed.codePointCount(0, trimmed.length()) > 100) throw new InvalidRequestException();
         return trimmed;
     }
@@ -135,7 +136,7 @@ public final class AdminRequests {
     private static String nickname(Object value) {
         if (value == null) return null;
         if (!(value instanceof String text)) throw new InvalidRequestException();
-        String trimmed = com.burapa.guildseedfinder.flower.Model.FlowerName.stripInvisible(text).replace((char) 0xA0, ' ').strip();
+        String trimmed = FlowerName.stripInvisible(text).replace((char) 0xA0, ' ').strip();
         if (trimmed.codePointCount(0, trimmed.length()) > 100) throw new InvalidRequestException();
         return trimmed.isEmpty() ? null : trimmed;
     }

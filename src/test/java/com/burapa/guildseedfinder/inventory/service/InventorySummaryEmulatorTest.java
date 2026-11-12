@@ -22,6 +22,8 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
+import com.google.cloud.firestore.DocumentSnapshot;
+import java.util.concurrent.ExecutorService;
 
 /** สรุปคลังบน Firestore Emulator จริง (127.0.0.1:8083 เท่านั้น ไม่มี credential ของ production) */
 @EnabledIfEnvironmentVariable(named = "RUN_TRANSACTION_EMULATOR_TEST", matches = "true")
@@ -53,7 +55,7 @@ class InventorySummaryEmulatorTest {
         return new SeedDao(db).load(memberId).flowerIds();
     }
     static Map<String, Object> summaryDocument() throws Exception {
-        com.google.cloud.firestore.DocumentSnapshot document = InventorySummary.reference(db).get().get(10, TimeUnit.SECONDS);
+        DocumentSnapshot document = InventorySummary.reference(db).get().get(10, TimeUnit.SECONDS);
         return document.exists() ? document.getData() : Map.of();
     }
 
@@ -95,7 +97,7 @@ class InventorySummaryEmulatorTest {
             String member = member(); String a = flower(); String b = flower();
             new SeedDao(db).save(member, 0, List.of(a));
             db.runTransaction(tx -> { InventorySummary.markStale(tx, db); return null; }).get(10, TimeUnit.SECONDS);
-            try (java.util.concurrent.ExecutorService pool = Executors.newFixedThreadPool(2)) {
+            try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
                 CountDownLatch start = new CountDownLatch(1);
                 ArrayList<Future<?>> futures = new ArrayList<Future<?>>();
                 futures.add(pool.submit(() -> { start.await(); return new InventoryDao(db).listOwnership(); }));

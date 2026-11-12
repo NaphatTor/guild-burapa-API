@@ -14,6 +14,10 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Optional;
+import java.util.Set;
 
 /**
  * Turns CSV exports of the guild sheet ("Master" and "บริจาค") into rounds, scores and donation snapshots.
@@ -31,9 +35,9 @@ public final class PerformanceImportPlan {
     public final List<String> skippedByMapping = new ArrayList<>();
     public final List<Issue> issues = new ArrayList<>();
     public Integer sheetThreshold;
-    private final java.util.Set<String> masterNames = new java.util.HashSet<>();
-    private final Map<String, String> masterStatus = new java.util.HashMap<>();
-    private final java.util.Set<String> ignoredDonationColumns = new java.util.HashSet<>();
+    private final Set<String> masterNames = new HashSet<>();
+    private final Map<String, String> masterStatus = new HashMap<>();
+    private final Set<String> ignoredDonationColumns = new HashSet<>();
 
     static final String NAME_HEADER = "ชื่อสมาชิกปัจจุบัน";
     static final String STATUS_HEADER = "สถานะ";
@@ -57,7 +61,7 @@ public final class PerformanceImportPlan {
 
     /** อ่าน CSV Master และ CSV บริจาค (ถ้ามี) ตาม mapping แล้วสร้างแผน import พร้อมรายการ issue */
     public static PerformanceImportPlan parse(String masterCsv, String donationCsv, Mapping mapping) {
-        com.burapa.guildseedfinder.performance.service.PerformanceImportPlan plan = new PerformanceImportPlan();
+        PerformanceImportPlan plan = new PerformanceImportPlan();
         LinkedHashMap<String,String> members = new LinkedHashMap<String, String>();
         mapping.members().forEach((name, id) -> members.put(normalize(name), id));
         LinkedHashMap<String,String> donationColumns = new LinkedHashMap<String, String>();
@@ -67,7 +71,7 @@ public final class PerformanceImportPlan {
             if (date == null) { plan.ignoredDonationColumns.add(header); return; }
             try { PerformanceRequests.date(date); } catch (InvalidRequestException exception) { plan.error("INVALID_DONATION_DATE", header); }
         });
-        java.util.HashSet<String> usedIds = new java.util.HashSet<String>();
+        HashSet<String> usedIds = new HashSet<String>();
         members.forEach((name, id) -> {
             if (id == null) return;
             try { PerformanceRequests.memberId(id); } catch (InvalidRequestException exception) { plan.error("INVALID_MEMBER_ID", name); }
@@ -119,7 +123,7 @@ public final class PerformanceImportPlan {
             if (date == null) { error("ROUND_DATE_UNREADABLE", "รอบ " + roundNo); continue; }
             rounds.put(roundNo, new CompetitionRound(roundNo, date));
         }
-        java.util.HashSet<String> seen = new java.util.HashSet<String>();
+        HashSet<String> seen = new HashSet<String>();
         for (int r = headerIndex + 1; r < rows.size(); r++) {
             List<String> row = rows.get(r);
             String name = nameColumn < row.size() ? normalize(row.get(nameColumn)) : "";
@@ -135,7 +139,7 @@ public final class PerformanceImportPlan {
             for (Map.Entry<Integer,Integer> entry : roundColumns.entrySet()) {
                 if (!rounds.containsKey(entry.getValue())) continue;
                 String cell = entry.getKey() < row.size() ? normalize(row.get(entry.getKey())) : "";
-                com.burapa.guildseedfinder.performance.service.PerformanceRequests.ScoreWrite write = scoreCell(memberId, cell);
+                PerformanceRequests.ScoreWrite write = scoreCell(memberId, cell);
                 if (write == INVALID) error("SCORE_CELL_UNREADABLE", name + " รอบ " + entry.getValue());
                 else if (write != null) scores.computeIfAbsent(entry.getValue(), key -> new ArrayList<>()).add(write);
             }
@@ -200,9 +204,9 @@ public final class PerformanceImportPlan {
             if (!cell.matches("\\d{1,13}") || Long.parseLong(cell) > PerformanceRequests.MAX_DONATION) { error("DONATION_CELL_UNREADABLE", name); continue; }
             String date;
             try { date = PerformanceRequests.date(entry.getValue()); } catch (InvalidRequestException exception) { continue; }
-            com.burapa.guildseedfinder.performance.Model.DonationRecord record = new DonationRecord(Long.parseLong(cell), date);
-            List<com.burapa.guildseedfinder.performance.Model.DonationRecord> list = donations.computeIfAbsent(memberId, key -> new ArrayList<>());
-            java.util.Optional<com.burapa.guildseedfinder.performance.Model.DonationRecord> same = list.stream().filter(existing -> existing.recordedOn().equals(date)).findFirst();
+            DonationRecord record = new DonationRecord(Long.parseLong(cell), date);
+            List<DonationRecord> list = donations.computeIfAbsent(memberId, key -> new ArrayList<>());
+            Optional<DonationRecord> same = list.stream().filter(existing -> existing.recordedOn().equals(date)).findFirst();
             if (same.isEmpty()) list.add(record);
             else if (same.get().total() != record.total()) error("DONATION_CONFLICT_SAME_DATE", name + " " + date);
         }
@@ -246,12 +250,12 @@ public final class PerformanceImportPlan {
 
     /** บันทึก issue ระดับ error ถ้ายังไม่มี issue เดียวกัน */
     private void error(String code, String where) {
-        com.burapa.guildseedfinder.performance.service.PerformanceImportPlan.Issue issue = new Issue("error", code, where);
+        PerformanceImportPlan.Issue issue = new Issue("error", code, where);
         if (!issues.contains(issue)) issues.add(issue);
     }
     /** บันทึก issue ระดับ warning ถ้ายังไม่มี issue เดียวกัน */
     private void warn(String code, String where) {
-        com.burapa.guildseedfinder.performance.service.PerformanceImportPlan.Issue issue = new Issue("warning", code, where);
+        PerformanceImportPlan.Issue issue = new Issue("warning", code, where);
         if (!issues.contains(issue)) issues.add(issue);
     }
 
@@ -263,7 +267,7 @@ public final class PerformanceImportPlan {
         static List<List<String>> parse(String text) {
             ArrayList<List<String>> rows = new ArrayList<List<String>>();
             ArrayList<String> row = new ArrayList<String>();
-            java.lang.StringBuilder cell = new StringBuilder();
+            StringBuilder cell = new StringBuilder();
             boolean quoted = false;
             String source = text.startsWith("﻿") ? text.substring(1) : text;
             for (int i = 0; i < source.length(); i++) {

@@ -7,6 +7,7 @@ import com.burapa.guildseedfinder.auth.Model.UserProfile;
 import com.burapa.guildseedfinder.auth.Model.UserRole;
 import com.burapa.guildseedfinder.common.cache.ReadCaches;
 import com.burapa.guildseedfinder.common.error.InvalidRequestException;
+import com.burapa.guildseedfinder.common.firebase.DocumentIds;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -41,7 +42,7 @@ public class SeedService {
             throw new InvalidRequestException();
         HashSet<String> unique = new HashSet<String>();
         for (String flowerId : request.flowerIds()) {
-            if (flowerId == null || !flowerId.matches("[A-Za-z0-9_-]{1,1500}") || !com.burapa.guildseedfinder.common.firebase.DocumentIds.usable(flowerId) || !unique.add(flowerId))
+            if (!DocumentIds.isFlowerId(flowerId) || !unique.add(flowerId))
                 throw new InvalidRequestException();
         }
         try {
@@ -53,7 +54,6 @@ public class SeedService {
 
     /** ตรวจรูปแบบ memberId ถ้าไม่ถูกต้องโยน InvalidRequestException */
     private static void validateMemberId(String memberId) {
-        if (memberId == null || !memberId.matches("[A-Za-z0-9._-]{1,1500}") || !com.burapa.guildseedfinder.common.firebase.DocumentIds.usable(memberId))
-            throw new InvalidRequestException();
+        if (!DocumentIds.isMemberId(memberId)) throw new InvalidRequestException();
     }
 }

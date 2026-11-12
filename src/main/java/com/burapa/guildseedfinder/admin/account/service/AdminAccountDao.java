@@ -6,13 +6,14 @@ import com.burapa.guildseedfinder.admin.common.AdminFirestore;
 import com.burapa.guildseedfinder.admin.common.AdminAccess;
 import com.burapa.guildseedfinder.auth.Model.UserProfile;
 import com.burapa.guildseedfinder.auth.Model.UserRole;
+import com.burapa.guildseedfinder.auth.service.UserUniqueness;
 import com.burapa.guildseedfinder.common.error.ConflictException;
+import com.burapa.guildseedfinder.common.firebase.DocumentIds;
 import com.burapa.guildseedfinder.common.error.DataUnavailableException;
 import com.burapa.guildseedfinder.common.error.InvalidRequestException;
 import com.burapa.guildseedfinder.common.error.ResourceNotFoundException;
 import com.google.cloud.firestore.DocumentReference;
 import com.google.cloud.firestore.DocumentSnapshot;
-import com.google.cloud.firestore.QueryDocumentSnapshot;
 import com.google.cloud.firestore.QuerySnapshot;
 import com.google.cloud.firestore.FieldValue;
 import com.google.cloud.firestore.Firestore;
@@ -20,7 +21,6 @@ import com.google.cloud.firestore.Transaction;
 import org.springframework.stereotype.Repository;
 
 import java.util.HashMap;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -48,14 +48,8 @@ public class AdminAccountDao {
                     throw new ConflictException();
                 return new PendingAccount(uid, request.username(), request.role(), request.memberId());
             }
-            // Cover existing manually provisioned profiles that predate the username reservation index.
-            QuerySnapshot existingUsers = transaction.get(firestore.collection("users")).get();
-            for (QueryDocumentSnapshot user : existingUsers.getDocuments()) {
-                Object raw = user.get("username");
-                if (raw instanceof String username
-                        && request.username().equals(username.trim().toLowerCase(Locale.ROOT)))
-                    throw new ConflictException();
-            }
+            // Covers manually provisioned profiles that predate the username index, and a member another account already holds.
+            UserUniqueness.requireUnclaimed(transaction, firestore, request.username(), request.memberId(), null);
             PendingAccount pending = new PendingAccount(proposedUid, request.username(), request.role(), request.memberId());
             Map<String, Object> values = metadata(pending);
             values.put("state", "PROVISIONING");
@@ -123,6 +117,9 @@ public class AdminAccountDao {
             UserProfile current = managedProfile(document);
             UserProfile desired = AdminRequests.merge(current, patch);
             requireMember(transaction, desired.memberId());
+            // A member may be held by one account only, however the mapping is written.
+            if (!Objects.equals(current.memberId(), desired.memberId()))
+                UserUniqueness.requireMemberUnclaimed(transaction, firestore, desired.memberId(), uid);
             // The last active ADMIN cannot be demoted or deactivated (self included): no API path could restore access.
             if (isActiveAdmin(current) && !isActiveAdmin(desired)) requireAnotherActiveAdmin(transaction, uid);
             Map<String, Object> values = new HashMap<>();
@@ -197,7 +194,7 @@ public class AdminAccountDao {
     private static UserProfile profile(DocumentSnapshot document) {
         Map<String, Object> data = document.getData();
         if (data == null || !document.getId().equals(data.get("uid"))
-                || !(data.get("username") instanceof String username) || !username.matches("[A-Za-z0-9._-]{3,50}")
+                || !(data.get("username") instanceof String username) || !DocumentIds.isStoredUsername(username)
                 || !(data.get("role") instanceof String roleName)
                 || !(data.get("active") instanceof Boolean active)) throw new DataUnavailableException();
         UserRole role;

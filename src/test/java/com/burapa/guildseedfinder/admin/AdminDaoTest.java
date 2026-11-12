@@ -23,6 +23,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
+import com.burapa.guildseedfinder.member.Model.MemberSummary;
 
 class AdminDaoTest {
     private Firestore db;
@@ -57,8 +58,8 @@ class AdminDaoTest {
 
     @Test
     void reservationUsesCanonicalKeyAndContainsNoPassword() {
-        com.burapa.guildseedfinder.admin.common.AdminRequests.AccountCreate request = new AdminRequests.AccountCreate("member1", "test123", UserRole.MEMBER, "member-1");
-        com.burapa.guildseedfinder.admin.account.Model.PendingAccount pending = new AdminAccountDao(db).reserve(request);
+        AdminRequests.AccountCreate request = new AdminRequests.AccountCreate("member1", "test123", UserRole.MEMBER, "member-1");
+        PendingAccount pending = new AdminAccountDao(db).reserve(request);
         assertEquals("member1", pending.username()); assertNotNull(pending.uid());
         verify(tx).create(eq(indexRef), argThat((Map<String, Object> values) ->
                 "PROVISIONING".equals(values.get("state")) && !values.containsKey("temporaryPassword")
@@ -67,9 +68,9 @@ class AdminDaoTest {
 
     @Test
     void reservationRejectsLegacyUsernameCaseVariantAndMissingMember() {
-        com.google.cloud.firestore.QueryDocumentSnapshot legacy = mock(QueryDocumentSnapshot.class); when(legacy.get("username")).thenReturn(" Member1 ");
+        QueryDocumentSnapshot legacy = mock(QueryDocumentSnapshot.class); when(legacy.getString("username")).thenReturn(" Member1 ");
         when(userQuery.getDocuments()).thenReturn(List.of(legacy));
-        com.burapa.guildseedfinder.admin.common.AdminRequests.AccountCreate request = new AdminRequests.AccountCreate("member1", "test123", UserRole.MEMBER, "member-1");
+        AdminRequests.AccountCreate request = new AdminRequests.AccountCreate("member1", "test123", UserRole.MEMBER, "member-1");
         assertThrows(ConflictException.class, () -> new AdminAccountDao(db).reserve(request));
         verify(tx, never()).create(any(), anyMap());
         when(member.exists()).thenReturn(false);
@@ -81,7 +82,7 @@ class AdminDaoTest {
         when(index.exists()).thenReturn(true); when(index.getString("uid")).thenReturn("same-uid");
         when(index.getString("username")).thenReturn("member1"); when(index.getString("role")).thenReturn("MEMBER");
         when(index.getString("memberId")).thenReturn("member-1"); when(index.getString("state")).thenReturn("PROVISIONING");
-        com.burapa.guildseedfinder.admin.common.AdminRequests.AccountCreate request = new AdminRequests.AccountCreate("member1", "test123", UserRole.MEMBER, "member-1");
+        AdminRequests.AccountCreate request = new AdminRequests.AccountCreate("member1", "test123", UserRole.MEMBER, "member-1");
         assertEquals("same-uid", new AdminAccountDao(db).reserve(request).uid());
         when(index.getString("state")).thenReturn("ACTIVE");
         assertThrows(ConflictException.class, () -> new AdminAccountDao(db).reserve(request));
@@ -104,7 +105,7 @@ class AdminDaoTest {
         HashMap<String,Object> data = new HashMap<String, Object>(Map.of("gameName", "Player", "nickname", "Old", "active", true, "seedVersion", 7L));
         when(member.getData()).thenReturn(data);
         HashMap<String,Object> patch = new HashMap<String, Object>(); patch.put("nickname", null); patch.put("active", false);
-        com.burapa.guildseedfinder.member.Model.MemberSummary result = new AdminMemberDao(db).patch("member-1", AdminRequests.memberPatch(patch));
+        MemberSummary result = new AdminMemberDao(db).patch("member-1", AdminRequests.memberPatch(patch));
         assertEquals(7, result.seedVersion()); assertFalse(result.active()); assertNull(result.nickname());
         verify(tx).update(eq(memberRef), argThat((Map<String, Object> values) -> !values.containsKey("seedVersion")
                 && values.containsKey("nickname") && values.get("nickname") == null && Boolean.FALSE.equals(values.get("active"))));
