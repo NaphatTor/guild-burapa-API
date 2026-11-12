@@ -69,20 +69,63 @@ class RegistrationServiceTest {
         service = new RegistrationService(db, auth);
     }
 
-    @Test void submissionStoresPendingWithoutCreatingAnAuthorizedProfile() {
-        RegistrationService.Registration result = service.submit("new-user", Map.of("gameName", " Player "));
-        assertEquals("PENDING", result.status()); assertEquals("Player", result.gameName());
-        verify(tx).create(eq(requestRef), argThat((Map<String, Object> values) -> "PENDING".equals(values.get("status"))
+    @Test void submissionReservesUsernameWithoutMakingAnIncompleteRequestApprovable() {
+        RegistrationService.Registration result = service.submit("new-user", Map.of("gameName", " Player ", "username", "NewMember"));
+        assertEquals("SETUP", result.status()); assertEquals("Player", result.gameName()); assertEquals("newmember", result.username());
+        verify(tx).create(eq(requestRef), argThat((Map<String, Object> values) -> "SETUP".equals(values.get("status"))
                 && !values.containsKey("role") && !values.containsKey("active")));
+        verify(tx).create(eq(indexRef), argThat((Map<String, Object> values) -> "REGISTRATION".equals(values.get("state"))));
         verify(tx, never()).create(eq(userRef), any());
     }
 
     @Test void submissionIsIdempotentAndCannotReenableExistingProfiles() {
         when(request.exists()).thenReturn(true);
-        assertEquals("PENDING", service.submit("new-user", Map.of("gameName", "Player")).status());
+        assertEquals("PENDING", service.submit("new-user", Map.of("gameName", "Player", "username", "newmember")).status());
         verify(tx, never()).create(any(), any());
         when(user.exists()).thenReturn(true);
-        assertThrows(ConflictException.class, () -> service.submit("new-user", Map.of("gameName", "Player")));
+        assertThrows(ConflictException.class, () -> service.submit("new-user", Map.of("gameName", "Player", "username", "newmember")));
+    }
+
+    private void passwordLinked() {
+        UserInfo password = mock(UserInfo.class);
+        when(password.getProviderId()).thenReturn("password");
+        when(firebaseUser.getEmail()).thenReturn("newmember@burapa-ed6dd.firebaseapp.com");
+        UserInfo google = firebaseUser.getProviderData()[0];
+        when(firebaseUser.getProviderData()).thenReturn(new UserInfo[]{google, password});
+    }
+
+    private void reservedRequest(String status) {
+        when(request.exists()).thenReturn(true); when(request.getString("status")).thenReturn(status);
+        when(request.getString("username")).thenReturn("newmember"); when(request.getString("gameName")).thenReturn("Player");
+        when(index.exists()).thenReturn(true); when(index.getString("uid")).thenReturn("new-user");
+        when(index.getString("state")).thenReturn("REGISTRATION");
+    }
+
+    @Test void setupResumesOnlyAfterFirebaseConfirmsPasswordForReservedUsername() {
+        reservedRequest("SETUP");
+        assertEquals("SETUP", service.submit("new-user", Map.of("gameName", "Player", "username", "newmember")).status());
+        verify(tx, never()).update(eq(requestRef), anyMap());
+        passwordLinked();
+        assertEquals("PENDING", service.submit("new-user", Map.of("gameName", "Player", "username", "newmember")).status());
+        verify(tx).update(eq(requestRef), argThat((Map<String, Object> values) -> "PENDING".equals(values.get("status"))));
+        verify(tx, never()).create(eq(userRef), any());
+    }
+
+    @Test void duplicateUsernameAndClientPasswordPayloadAreRejectedBeforeAnyWrite() {
+        when(index.exists()).thenReturn(true);
+        assertThrows(ConflictException.class, () -> service.submit("new-user", Map.of("gameName", "Player", "username", "newmember")));
+        assertThrows(InvalidRequestException.class, () -> service.submit("new-user", Map.of("gameName", "Player", "username", "newmember", "password", "do-not-store")));
+        verify(tx, never()).create(any(), any());
+    }
+
+    @Test void approvalUsesChosenUsernameAndRequiresCompletedPasswordSetup() {
+        reservedRequest("PENDING");
+        assertThrows(ConflictException.class, () -> service.approve(admin, "new-user", Map.of("username", "newmember", "memberId", "m1")));
+        passwordLinked();
+        assertEquals("newmember", service.approve(admin, "new-user", Map.of("username", "newmember", "memberId", "m1")).username());
+        verify(tx).update(eq(indexRef), argThat((Map<String, Object> values) -> "ACTIVE".equals(values.get("state"))));
+        when(request.getString("username")).thenReturn("different");
+        assertThrows(ConflictException.class, () -> service.approve(admin, "new-user", Map.of("username", "newmember", "memberId", "m1")));
     }
 
     @Test void googleProviderAndEnabledAccountAreRequired() {
