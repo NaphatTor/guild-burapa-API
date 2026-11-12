@@ -24,6 +24,8 @@ import java.util.stream.IntStream;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
+import com.burapa.guildseedfinder.common.cache.ReadCaches;
+import java.time.Duration;
 
 class PerformanceServiceTest {
     static final UserProfile ADMIN = new UserProfile("admin", "admin1", UserRole.ADMIN, null, true);
@@ -67,7 +69,7 @@ class PerformanceServiceTest {
     void overviewWithNoRoundsSkipsTheScoreQuery() {
         when(dao.rounds()).thenReturn(List.of());
         when(members.listActive()).thenReturn(List.of(new MemberSummary("m-1", "A", null, true, 0)));
-        com.burapa.guildseedfinder.performance.Model.PerformanceOverview overview = service.overview(6);
+        PerformanceOverview overview = service.overview(6);
         assertTrue(overview.scoreRounds().isEmpty());
         assertTrue(overview.members().getFirst().scores().isEmpty());
         assertNull(overview.members().getFirst().donation());
@@ -114,8 +116,8 @@ class PerformanceServiceTest {
 
     @Test
     void cachedReadsReloadOnlyAfterAnAdminWrite() {
-        com.burapa.guildseedfinder.performance.service.PerformanceService cached = new PerformanceService(dao, members,
-                new com.burapa.guildseedfinder.common.cache.ReadCaches(java.time.Duration.ofMinutes(5)));
+        PerformanceService cached = new PerformanceService(dao, members,
+                new ReadCaches(Duration.ofMinutes(5)));
         when(dao.rounds()).thenReturn(List.of(new CompetitionRound(1, "2026-11-01")));
         when(members.listActive()).thenReturn(List.of());
         when(dao.saveThreshold(anyInt(), any())).thenReturn(250);
@@ -133,8 +135,8 @@ class PerformanceServiceTest {
 
     @Test
     void aDepartedMemberIsNotCachedAsFound() {
-        com.burapa.guildseedfinder.performance.service.PerformanceService cached = new PerformanceService(dao, members,
-                new com.burapa.guildseedfinder.common.cache.ReadCaches(java.time.Duration.ofMinutes(5)));
+        PerformanceService cached = new PerformanceService(dao, members,
+                new ReadCaches(Duration.ofMinutes(5)));
         when(dao.memberIsActive("m-1")).thenReturn(false, true);
         assertThrows(ResourceNotFoundException.class, () -> cached.memberScores("m-1"));
         when(dao.scoresForMember("m-1")).thenReturn(List.of());

@@ -35,7 +35,7 @@ public final class FlowerName {
             if (Character.isHighSurrogate(ch) && i + 1 < text.length() && Character.isLowSurrogate(text.charAt(i + 1))) { i++; continue; }
             if (Character.isSurrogate(ch)) throw new InvalidRequestException();
         }
-        java.lang.StringBuilder out = new StringBuilder(text.length());
+        StringBuilder out = new StringBuilder(text.length());
         text.codePoints().forEach(cp -> {
             boolean control = Character.isISOControl(cp) && !Character.isWhitespace(cp);
             boolean format = Character.getType(cp) == Character.FORMAT && cp != 0x200C && cp != 0x200D;

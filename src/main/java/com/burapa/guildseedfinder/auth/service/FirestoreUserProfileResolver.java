@@ -15,7 +15,7 @@ public class FirestoreUserProfileResolver implements UserProfileResolver {
     /** หาโปรไฟล์ตาม uid ถ้าไม่พบหรือไม่ active โยน AccessDeniedException */
     @Override
     public UserProfile requireActive(String uid) {
-        com.burapa.guildseedfinder.auth.Model.UserProfile profile = users.findByUid(uid).orElseThrow(() -> new AccessDeniedException("User profile is missing or invalid."));
+        UserProfile profile = users.findByUid(uid).orElseThrow(() -> new AccessDeniedException("User profile is missing or invalid."));
         if (!profile.active()) throw new AccessDeniedException("User account is inactive.");
         return profile;
     }

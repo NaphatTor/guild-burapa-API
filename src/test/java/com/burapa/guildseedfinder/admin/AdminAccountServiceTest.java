@@ -21,6 +21,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
+import org.mockito.InOrder;
 
 class AdminAccountServiceTest {
     static final UserProfile ADMIN = new UserProfile("admin", "admin1", UserRole.ADMIN, null, true);
@@ -41,7 +42,7 @@ class AdminAccountServiceTest {
         UserProfile expected = new UserProfile("new-uid", "member1", UserRole.MEMBER, "member-1", true);
         when(dao.activate(pending)).thenReturn(expected);
         assertEquals(expected, service.create(ADMIN, request));
-        org.mockito.InOrder order = inOrder(dao, firebase);
+        InOrder order = inOrder(dao, firebase);
         order.verify(dao).reserve(any());
         order.verify(firebase).ensureUser(pending, "test123");
         order.verify(dao).prepare(pending);

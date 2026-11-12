@@ -21,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class AdminRequestsTest {
     @Test
     void normalizesUsernameAndPreservesPassword() {
-        com.burapa.guildseedfinder.admin.common.AdminRequests.AccountCreate request = AdminRequests.accountCreate(Map.of("username", "  Muffin  ", "temporaryPassword", " pass12 ",
+        AdminRequests.AccountCreate request = AdminRequests.accountCreate(Map.of("username", "  Muffin  ", "temporaryPassword", " pass12 ",
                 "role", "MEMBER", "memberId", "member-1"));
         assertEquals("muffin", request.username());
         assertEquals(" pass12 ", request.temporaryPassword());
@@ -75,7 +75,7 @@ class AdminRequestsTest {
 
     @Test
     void memberValidationTrimsNamesSupportsNullableNicknameAndProtectsSeedVersion() {
-        com.burapa.guildseedfinder.admin.common.AdminRequests.MemberCreate created = AdminRequests.memberCreate(Map.of("gameName", "  Player  ", "nickname", "  Nick  "));
+        AdminRequests.MemberCreate created = AdminRequests.memberCreate(Map.of("gameName", "  Player  ", "nickname", "  Nick  "));
         assertEquals("Player", created.gameName()); assertEquals("Nick", created.nickname()); assertTrue(created.active());
         assertThrows(InvalidRequestException.class, () -> AdminRequests.memberCreate(Map.of("gameName", " ")));
         assertThrows(InvalidRequestException.class, () -> AdminRequests.memberCreate(Map.of("gameName", "a".repeat(101))));

@@ -19,6 +19,8 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
+import org.mockito.InOrder;
+import org.mockito.Mockito;
 
 class FirebaseAccountClientTest {
     private final FirebaseAuth auth = mock(FirebaseAuth.class);
@@ -54,14 +56,14 @@ class FirebaseAccountClientTest {
     @Test
     void resetPasswordRevokesRefreshTokensAfterTheChange() throws Exception {
         client.resetPassword("uid", "test123");
-        org.mockito.InOrder order = org.mockito.Mockito.inOrder(auth);
+        InOrder order = Mockito.inOrder(auth);
         order.verify(auth).updateUser(any());
         order.verify(auth).revokeRefreshTokens("uid");
     }
 
     @Test
     void failedRevocationIsReportedAsUnavailableWithoutSdkDetail() throws Exception {
-        org.mockito.Mockito.doThrow(error(AuthErrorCode.USER_DISABLED)).when(auth).revokeRefreshTokens("uid");
+        Mockito.doThrow(error(AuthErrorCode.USER_DISABLED)).when(auth).revokeRefreshTokens("uid");
         assertThrows(DataUnavailableException.class, () -> client.resetPassword("uid", "test123"));
     }
 

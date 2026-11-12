@@ -25,13 +25,13 @@ public final class MigrationPlan {
     private MigrationPlan(Map<String, String> mappings) { this.mappings = mappings; }
     /** อ่านเอกสาร export เป็นแผน แล้วตรวจ mapping ที่ไม่รู้จัก memberId ซ้ำ และ seed เกิน 400 */
     public static MigrationPlan parse(List<JsonObject> documents, Map<String, String> mappings) {
-        com.burapa.guildseedfinder.migration.MigrationPlan plan = new MigrationPlan(mappings);
+        MigrationPlan plan = new MigrationPlan(mappings);
         for (int i = 0; i < documents.size(); i++) plan.readMembers(documents.get(i), "input[" + i + "]");
         for (int i = 0; i < documents.size(); i++) plan.readFlowersAndSeeds(documents.get(i), "input[" + i + "]");
         for (String key : mappings.keySet()) if (!plan.members.containsKey(key)) plan.error("UNKNOWN_MAPPING_NAME", "mappings");
-        java.util.HashSet<String> ids = new HashSet<String>();
-        for (com.burapa.guildseedfinder.migration.MigrationPlan.Member member : plan.members.values()) if (!ids.add(member.memberId())) plan.error("MEMBER_ID_MAPPING_COLLISION", "mappings");
-        for (java.util.Map.Entry<String,java.util.Set<String>> entry : plan.seeds.entrySet()) if (entry.getValue().size() > 400) plan.error("TOO_MANY_SEEDS", "memberSeeds");
+        HashSet<String> ids = new HashSet<String>();
+        for (MigrationPlan.Member member : plan.members.values()) if (!ids.add(member.memberId())) plan.error("MEMBER_ID_MAPPING_COLLISION", "mappings");
+        for (Map.Entry<String,Set<String>> entry : plan.seeds.entrySet()) if (entry.getValue().size() > 400) plan.error("TOO_MANY_SEEDS", "memberSeeds");
         return plan;
     }
     /** นับ issue ระดับ ERROR */
@@ -41,9 +41,9 @@ public final class MigrationPlan {
     /** นับจำนวน seed ทั้งหมดของทุกสมาชิก */
     public int seedCount() { return seeds.values().stream().mapToInt(Set::size).sum(); }
     /** บันทึก issue ระดับ ERROR ถ้ายังไม่มี issue เดียวกัน */
-    public void error(String code, String location) { com.burapa.guildseedfinder.migration.MigrationPlan.Issue issue = new Issue("ERROR", code, location); if (!issues.contains(issue)) issues.add(issue); }
+    public void error(String code, String location) { MigrationPlan.Issue issue = new Issue("ERROR", code, location); if (!issues.contains(issue)) issues.add(issue); }
     /** บันทึก issue ระดับ WARNING ถ้ายังไม่มี issue เดียวกัน */
-    public void warn(String code, String location) { com.burapa.guildseedfinder.migration.MigrationPlan.Issue issue = new Issue("WARNING", code, location); if (!issues.contains(issue)) issues.add(issue); }
+    public void warn(String code, String location) { MigrationPlan.Issue issue = new Issue("WARNING", code, location); if (!issues.contains(issue)) issues.add(issue); }
     /** นับรายการซ้ำตามชนิดและบันทึก warning DUPLICATE_ ของชนิดนั้น */
     private void duplicate(String kind, String location) { duplicates.merge(kind, 1, Integer::sum); warn("DUPLICATE_" + kind.toUpperCase(Locale.ROOT), location); }
     /** ตรวจว่า object มีเฉพาะ field ที่อนุญาต ถ้าไม่ใช่บันทึก error UNKNOWN_FIELDS */
@@ -79,25 +79,25 @@ public final class MigrationPlan {
     /** อ่านสมาชิกจากเอกสาร ตรวจ schema และ field จัดการสมาชิกซ้ำ รายงานปัญหา identity */
     private void readMembers(JsonObject document, String path) {
         fields(document, Set.of("schemaVersion", "exportedAt", "sources", "warnings", "members", "flowers", "memberSeeds"), path);
-        com.google.gson.JsonElement version = document.get("schemaVersion");
+        JsonElement version = document.get("schemaVersion");
         if (version == null || !version.isJsonPrimitive() || !version.getAsJsonPrimitive().isNumber() || !version.getAsString().equals("1")) error("UNSUPPORTED_SCHEMA_VERSION", path);
         try { Instant.parse(string(document, "exportedAt", path, false)); } catch (Exception error) { error("INVALID_EXPORTED_AT", path); }
         if (document.has("warnings") && document.get("warnings").isJsonArray() && !document.getAsJsonArray("warnings").isEmpty()) warn("EXPORT_PREPARATION_WARNINGS_REVIEW_SOURCE", path);
         int index = 0;
-        for (com.google.gson.JsonElement row : array(document, "members", path)) {
+        for (JsonElement row : array(document, "members", path)) {
             String pointer = path + "/members[" + index++ + "]";
             if (!row.isJsonObject()) { error("EXPECTED_OBJECT", pointer); continue; }
-            com.google.gson.JsonObject object = row.getAsJsonObject(); fields(object, Set.of("legacyId", "gameName", "nickname", "active"), pointer);
+            JsonObject object = row.getAsJsonObject(); fields(object, Set.of("legacyId", "gameName", "nickname", "active"), pointer);
             String name = gameName(object, pointer), legacy = string(object, "legacyId", pointer, false);
             String nickname = string(object, "nickname", pointer, true);
             if (nickname != null) { nickname = nickname.strip(); if (nickname.codePointCount(0, nickname.length()) > 100) error("INVALID_NICKNAME", pointer); if (nickname.isEmpty()) nickname = null; }
-            com.google.gson.JsonElement flag = object.get("active");
+            JsonElement flag = object.get("active");
             if (flag == null || !flag.isJsonPrimitive() || !flag.getAsJsonPrimitive().isBoolean()) { error("EXPECTED_BOOLEAN_ACTIVE", pointer); continue; }
             if (name == null || legacy == null || legacy.isBlank()) { error("INVALID_MEMBER_IDENTITY", pointer); continue; }
             String id = mappings.getOrDefault(name, stableMemberId(name));
             if (!validId(id)) { error("INVALID_MEMBER_MAPPING", pointer); continue; }
-            com.burapa.guildseedfinder.migration.MigrationPlan.Member member = new Member(id, name, nickname, flag.getAsBoolean(), mappings.containsKey(name));
-            com.burapa.guildseedfinder.migration.MigrationPlan.Member previous = members.putIfAbsent(name, member);
+            MigrationPlan.Member member = new Member(id, name, nickname, flag.getAsBoolean(), mappings.containsKey(name));
+            MigrationPlan.Member previous = members.putIfAbsent(name, member);
             if (previous != null) {
                 duplicate("members", pointer);
                 if (!Objects.equals(previous.nickname(), nickname) || previous.active() != member.active()) error("MEMBER_METADATA_CONFLICT", pointer);
@@ -123,16 +123,16 @@ public final class MigrationPlan {
     /** อ่านดอกไม้และ seed ของสมาชิกแต่ละคน รวมเป็นชุด รายงานเจ้าของที่ไม่รู้จักหรือชุดไม่ตรงกัน */
     private void readFlowersAndSeeds(JsonObject document, String path) {
         int index = 0;
-        for (com.google.gson.JsonElement name : array(document, "flowers", path)) flower(name, path + "/flowers[" + index++ + "]", false);
+        for (JsonElement name : array(document, "flowers", path)) flower(name, path + "/flowers[" + index++ + "]", false);
         index = 0;
-        for (com.google.gson.JsonElement row : array(document, "memberSeeds", path)) {
+        for (JsonElement row : array(document, "memberSeeds", path)) {
             String pointer = path + "/memberSeeds[" + index++ + "]";
             if (!row.isJsonObject()) { error("EXPECTED_OBJECT", pointer); continue; }
-            com.google.gson.JsonObject object = row.getAsJsonObject(); fields(object, Set.of("gameName", "flowerNames"), pointer);
+            JsonObject object = row.getAsJsonObject(); fields(object, Set.of("gameName", "flowerNames"), pointer);
             String name = gameName(object, pointer);
             if (!members.containsKey(name)) { error("UNKNOWN_SEED_OWNER", pointer); continue; }
-            java.util.LinkedHashSet<String> current = new LinkedHashSet<String>(); int flowerIndex = 0;
-            for (com.google.gson.JsonElement value : array(object, "flowerNames", pointer)) {
+            LinkedHashSet<String> current = new LinkedHashSet<String>(); int flowerIndex = 0;
+            for (JsonElement value : array(object, "flowerNames", pointer)) {
                 String id = flower(value, pointer + "/flowerNames[" + flowerIndex++ + "]", true);
                 if (id != null && !current.add(id)) duplicate("seeds", pointer);
             }

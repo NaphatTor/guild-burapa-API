@@ -58,7 +58,7 @@ class FlowerReactivationTest {
 
     @Test
     void daoReactivatesOnlyAnExistingInactiveDocument() throws Exception {
-        Optional<com.burapa.guildseedfinder.flower.Model.FlowerSummary> result = dao(true, false).reactivateInactive("Galaxy", "galaxy", "id-1");
+        Optional<FlowerSummary> result = dao(true, false).reactivateInactive("Galaxy", "galaxy", "id-1");
         assertEquals(Optional.of(new FlowerSummary("id-1", "Galaxy", "galaxy", true)), result);
         verify(transaction).update(eq(reference), anyMap());
     }

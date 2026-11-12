@@ -21,6 +21,10 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
 import java.util.Collections;
 import java.util.List;
+import com.burapa.guildseedfinder.auth.Model.UserProfile;
+import java.util.ArrayList;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.core.context.SecurityContext;
 
 @Component
 public class FirebaseBearerTokenFilter extends OncePerRequestFilter {
@@ -39,7 +43,7 @@ public class FirebaseBearerTokenFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        java.util.ArrayList<String> headers = Collections.list(request.getHeaders(HttpHeaders.AUTHORIZATION));
+        ArrayList<String> headers = Collections.list(request.getHeaders(HttpHeaders.AUTHORIZATION));
         if (headers.isEmpty()) {
             chain.doFilter(request, response);
             return;
@@ -52,16 +56,16 @@ public class FirebaseBearerTokenFilter extends OncePerRequestFilter {
         }
         try {
             String uid = verifier.verifyUid(header.substring(7));
-            if (uid == null || uid.isBlank()) throw new org.springframework.security.authentication.BadCredentialsException("Missing UID");
+            if (uid == null || uid.isBlank()) throw new BadCredentialsException("Missing UID");
             // Only onboarding may be reached before an active application profile exists.
             // This identity has no application roles and cannot authorize inventory or admin requests.
             boolean onboarding = request.getRequestURI().equals(request.getContextPath() + "/api/v1/auth/registration")
                     && (request.getMethod().equals("GET") || request.getMethod().equals("POST"));
-            com.burapa.guildseedfinder.auth.Model.UserProfile profile = onboarding ? null : profiles.requireActive(uid);
+            UserProfile profile = onboarding ? null : profiles.requireActive(uid);
             UsernamePasswordAuthenticationToken authentication = UsernamePasswordAuthenticationToken.authenticated(onboarding ? uid : profile, null,
                     onboarding ? List.of() : List.of(new SimpleGrantedAuthority("ROLE_" + profile.role().name())));
             authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-            org.springframework.security.core.context.SecurityContext context = SecurityContextHolder.createEmptyContext();
+            SecurityContext context = SecurityContextHolder.createEmptyContext();
             context.setAuthentication(authentication);
             SecurityContextHolder.setContext(context);
         } catch (AuthenticationException exception) {

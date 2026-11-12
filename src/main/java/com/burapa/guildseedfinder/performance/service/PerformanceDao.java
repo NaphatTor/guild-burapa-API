@@ -22,6 +22,8 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+import com.google.cloud.firestore.QueryDocumentSnapshot;
 
 /**
  * Firestore layout (all new collections; members and seeds are only read, never written):
@@ -60,14 +62,14 @@ public class PerformanceDao {
 
     /** อ่านรอบทั้งหมดแล้วเรียงตามเลขรอบจากน้อยไปมาก */
     public List<CompetitionRound> rounds() {
-        List<com.google.cloud.firestore.QueryDocumentSnapshot> documents = PerformanceFirestore.await(firestore.collection(ROUNDS).get(), READ_SECONDS).getDocuments();
+        List<QueryDocumentSnapshot> documents = PerformanceFirestore.await(firestore.collection(ROUNDS).get(), READ_SECONDS).getDocuments();
         return documents.stream().map(PerformanceDao::round)
                 .sorted(Comparator.comparingInt(CompetitionRound::roundNo)).toList();
     }
 
     /** อ่านคะแนนของรอบที่ระบุ แบ่งอ่านทีละไม่เกิน 30 รอบตามข้อจำกัดของ Firestore */
     public List<ScoreEntry> scoresForRounds(List<Integer> roundNos) {
-        ArrayList<com.burapa.guildseedfinder.performance.Model.ScoreEntry> result = new ArrayList<ScoreEntry>();
+        ArrayList<ScoreEntry> result = new ArrayList<ScoreEntry>();
         // Firestore "in" accepts at most 30 values, so long windows are read in chunks.
         for (int start = 0; start < roundNos.size(); start += IN_QUERY_LIMIT) {
             List<Integer> chunk = roundNos.subList(start, Math.min(roundNos.size(), start + IN_QUERY_LIMIT));
@@ -79,15 +81,15 @@ public class PerformanceDao {
 
     /** อ่านคะแนนทุกรอบของสมาชิกหนึ่งคน */
     public List<ScoreEntry> scoresForMember(String memberId) {
-        List<com.google.cloud.firestore.QueryDocumentSnapshot> documents = PerformanceFirestore.await(firestore.collection(SCORES).whereEqualTo("memberId", memberId).get(),
+        List<QueryDocumentSnapshot> documents = PerformanceFirestore.await(firestore.collection(SCORES).whereEqualTo("memberId", memberId).get(),
                 READ_SECONDS).getDocuments();
         return documents.stream().map(PerformanceDao::score).toList();
     }
 
     /** อ่านยอดบริจาคล่าสุดของทุกคน คืนเป็น Map ตาม memberId */
     public Map<String, DonationRecord> latestDonations() {
-        List<com.google.cloud.firestore.QueryDocumentSnapshot> documents = PerformanceFirestore.await(firestore.collection(DONATIONS).get(), READ_SECONDS).getDocuments();
-        HashMap<String,com.burapa.guildseedfinder.performance.Model.DonationRecord> result = new HashMap<String, DonationRecord>();
+        List<QueryDocumentSnapshot> documents = PerformanceFirestore.await(firestore.collection(DONATIONS).get(), READ_SECONDS).getDocuments();
+        HashMap<String,DonationRecord> result = new HashMap<String, DonationRecord>();
         documents.forEach(document -> result.put(document.getId(), donation(document)));
         return result;
     }
@@ -96,7 +98,7 @@ public class PerformanceDao {
     public DonationHistory donationHistory(String memberId) {
         DocumentSnapshot latestDocument = PerformanceFirestore.await(firestore.collection(DONATIONS).document(memberId).get(), READ_SECONDS);
         DonationRecord latest = latestDocument.exists() ? donation(latestDocument) : null;
-        List<com.burapa.guildseedfinder.performance.Model.DonationRecord> updates = PerformanceFirestore.await(firestore.collection(DONATIONS).document(memberId)
+        List<DonationRecord> updates = PerformanceFirestore.await(firestore.collection(DONATIONS).document(memberId)
                         .collection(DONATION_UPDATES).get(), READ_SECONDS).getDocuments()
                 .stream().map(PerformanceDao::donation)
                 .sorted(Comparator.comparing(DonationRecord::recordedOn).reversed()).toList();
@@ -147,7 +149,7 @@ public class PerformanceDao {
                 if (!member.exists()) throw new ResourceNotFoundException();
                 if (!Boolean.TRUE.equals(member.get("active"))) throw new InvalidRequestException();
             }
-            for (com.burapa.guildseedfinder.performance.service.PerformanceRequests.ScoreWrite entry : entries) {
+            for (PerformanceRequests.ScoreWrite entry : entries) {
                 DocumentReference reference = firestore.collection(SCORES).document(roundNo + "_" + entry.memberId());
                 if (entry.kind() == null) { transaction.delete(reference); continue; }
                 HashMap<String,Object> values = new HashMap<String, Object>();
@@ -165,31 +167,7 @@ public class PerformanceDao {
 
     /** Stores one cumulative snapshot in the history and moves "latest" only when the snapshot is not older. */
     public DonationRecord addDonation(String memberId, DonationRecord incoming, String actorUid) {
-        DocumentReference latestReference = firestore.collection(DONATIONS).document(memberId);
-        DocumentReference memberReference = member(memberId);
-        return PerformanceFirestore.await(firestore.runTransaction(transaction -> {
-            DocumentSnapshot member = transaction.get(memberReference).get();
-            if (!member.exists()) throw new ResourceNotFoundException();
-            if (!Boolean.TRUE.equals(member.get("active"))) throw new InvalidRequestException();
-            DocumentSnapshot latestDocument = transaction.get(latestReference).get();
-            DonationRecord current = latestDocument.exists() ? donation(latestDocument) : null;
-            DonationRecord chosen = DonationLatest.choose(current, incoming);
-            HashMap<String,Object> update = new HashMap<String, Object>();
-            update.put("total", incoming.total());
-            update.put("recordedOn", incoming.recordedOn());
-            update.put("createdAt", FieldValue.serverTimestamp());
-            update.put("createdBy", actorUid);
-            transaction.create(latestReference.collection(DONATION_UPDATES).document(), update);
-            if (chosen == incoming) {
-                HashMap<String,Object> latest = new HashMap<String, Object>();
-                latest.put("total", incoming.total());
-                latest.put("recordedOn", incoming.recordedOn());
-                latest.put("updatedAt", FieldValue.serverTimestamp());
-                latest.put("updatedBy", actorUid);
-                transaction.set(latestReference, latest);
-            }
-            return chosen;
-        }), WRITE_SECONDS);
+        return storeDonation(memberId, incoming, actorUid, false);
     }
 
     /**
@@ -197,9 +175,15 @@ public class PerformanceDao {
      * rewrites the same snapshot instead of adding a second one. Latest still follows {@link DonationLatest}.
      */
     public DonationRecord importDonation(String memberId, DonationRecord incoming, String actorUid) {
+        return storeDonation(memberId, incoming, actorUid, true);
+    }
+
+    /** The two entry points differ only in how the history document is named (random for a manual entry, per date for an import). */
+    private DonationRecord storeDonation(String memberId, DonationRecord incoming, String actorUid, boolean importing) {
         DocumentReference latestReference = firestore.collection(DONATIONS).document(memberId);
         DocumentReference memberReference = member(memberId);
-        DocumentReference updateReference = latestReference.collection(DONATION_UPDATES).document("import-" + incoming.recordedOn());
+        DocumentReference updateReference = latestReference.collection(DONATION_UPDATES)
+                .document(importing ? "import-" + incoming.recordedOn() : UUID.randomUUID().toString());
         return PerformanceFirestore.await(firestore.runTransaction(transaction -> {
             DocumentSnapshot member = transaction.get(memberReference).get();
             if (!member.exists()) throw new ResourceNotFoundException();
@@ -212,7 +196,7 @@ public class PerformanceDao {
             update.put("recordedOn", incoming.recordedOn());
             update.put("createdAt", FieldValue.serverTimestamp());
             update.put("createdBy", actorUid);
-            transaction.set(updateReference, update);
+            if (importing) transaction.set(updateReference, update); else transaction.create(updateReference, update);
             if (chosen == incoming) {
                 HashMap<String,Object> latest = new HashMap<String, Object>();
                 latest.put("total", incoming.total());

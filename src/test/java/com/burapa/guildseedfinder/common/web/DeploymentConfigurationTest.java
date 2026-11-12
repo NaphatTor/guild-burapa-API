@@ -6,14 +6,15 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.mock.env.MockEnvironment;
 
 import static org.junit.jupiter.api.Assertions.*;
+import org.springframework.core.env.PropertySource;
 
 /** Resolve real profile files without creating Firebase clients or reading credentials. */
 class DeploymentConfigurationTest {
     private MockEnvironment profile(String name) throws Exception {
         MockEnvironment environment = new MockEnvironment();
         YamlPropertySourceLoader loader = new YamlPropertySourceLoader();
-        for (org.springframework.core.env.PropertySource<?> source : loader.load("base", new ClassPathResource("application.yml"))) environment.getPropertySources().addLast(source);
-        for (org.springframework.core.env.PropertySource<?> source : loader.load(name, new ClassPathResource("application-" + name + ".yml"))) environment.getPropertySources().addFirst(source);
+        for (PropertySource<?> source : loader.load("base", new ClassPathResource("application.yml"))) environment.getPropertySources().addLast(source);
+        for (PropertySource<?> source : loader.load(name, new ClassPathResource("application-" + name + ".yml"))) environment.getPropertySources().addFirst(source);
         return environment;
     }
 

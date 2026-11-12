@@ -65,7 +65,7 @@ public class SecurityConfiguration {
     /** ปิดการลงทะเบียน filter ซ้ำใน servlet เพื่อให้รันครั้งเดียวใน SecurityFilterChain */
     @Bean
     FilterRegistrationBean<FirebaseBearerTokenFilter> disableServletFilterRegistration(FirebaseBearerTokenFilter filter) {
-        FilterRegistrationBean<com.burapa.guildseedfinder.common.security.FirebaseBearerTokenFilter> registration = new FilterRegistrationBean<>(filter);
+        FilterRegistrationBean<FirebaseBearerTokenFilter> registration = new FilterRegistrationBean<>(filter);
         registration.setEnabled(false); // Run exactly once, inside the SecurityFilterChain.
         return registration;
     }

@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -25,9 +26,11 @@ public class FlowerController {
     /** สร้าง controller โดยรับ FlowerService เข้ามาใช้ */
     public FlowerController(FlowerService flowers) { this.flowers = flowers; }
 
-    /** ดึงรายการดอกไม้ที่ active ทั้งหมด */
+    /** ดึงรายการดอกไม้ที่ active ทั้งหมด หรือรวมที่ปิดใช้งานด้วยเมื่อส่ง includeInactive=true */
     @GetMapping
-    public List<FlowerSummary> list() { return flowers.listActive(); }
+    public List<FlowerSummary> list(@RequestParam(name = "includeInactive", defaultValue = "false") boolean includeInactive) {
+        return includeInactive ? flowers.listAll() : flowers.listActive();
+    }
 
     /** สร้างดอกไม้ใหม่ ถ้าชื่อซ้ำและเป็น ADMIN จะเปิดใช้ดอกไม้ที่ถูกปิดไว้อีกครั้ง */
     @PostMapping

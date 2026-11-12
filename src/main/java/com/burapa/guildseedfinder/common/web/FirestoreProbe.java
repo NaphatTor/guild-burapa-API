@@ -6,6 +6,8 @@ import org.springframework.stereotype.Component;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import com.google.api.core.ApiFuture;
+import com.google.cloud.firestore.DocumentSnapshot;
 
 @Component
 public class FirestoreProbe {
@@ -17,7 +19,7 @@ public class FirestoreProbe {
     /** ลองอ่านเอกสารคงที่ภายใน 5 วินาที คืน true ถ้าเชื่อมต่อได้ */
     public boolean isReady() {
         // Read one fixed document; it need not exist. No data is created or returned.
-        com.google.api.core.ApiFuture<com.google.cloud.firestore.DocumentSnapshot> pending = firestore.document("_health/connectivity").get();
+        ApiFuture<DocumentSnapshot> pending = firestore.document("_health/connectivity").get();
         try {
             pending.get(5, TimeUnit.SECONDS);
             return true;

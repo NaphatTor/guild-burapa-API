@@ -13,17 +13,20 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
+import com.burapa.guildseedfinder.common.cache.ReadCaches;
+import java.time.Duration;
+import java.util.concurrent.atomic.AtomicInteger;
 
 class InventoryServiceTest {
     @Test
     void includesUnownedFlowersAndFiltersInactiveOwners() {
-        com.burapa.guildseedfinder.inventory.service.InventoryService service = new InventoryService(members(), flowers(), new InventoryDao(null) {
+        InventoryService service = new InventoryService(members(), flowers(), new InventoryDao(null) {
             @Override public List<SeedOwnership> listOwnership() {
                 return List.of(new SeedOwnership("member-1", "flower-1"),
                         new SeedOwnership("inactive-member", "flower-2"));
             }
         });
-        List<com.burapa.guildseedfinder.inventory.Model.InventoryRow> result = service.list();
+        List<InventoryRow> result = service.list();
         assertEquals(2, result.size());
         assertEquals("member-1", result.getFirst().owners().getFirst().memberId());
         assertTrue(result.get(1).owners().isEmpty());
@@ -31,7 +34,7 @@ class InventoryServiceTest {
 
     @Test
     void failedSeedReadDoesNotBecomeEmptyOverview() {
-        com.burapa.guildseedfinder.inventory.service.InventoryService service = new InventoryService(members(), flowers(), new InventoryDao(null) {
+        InventoryService service = new InventoryService(members(), flowers(), new InventoryDao(null) {
             @Override public List<SeedOwnership> listOwnership() {
                 throw new DataUnavailableException();
             }
@@ -41,9 +44,9 @@ class InventoryServiceTest {
 
     @Test
     void cachedOverviewIsReloadedOnlyAfterASave() {
-        java.util.concurrent.atomic.AtomicInteger loads = new java.util.concurrent.atomic.AtomicInteger();
-        com.burapa.guildseedfinder.common.cache.ReadCaches caches = new com.burapa.guildseedfinder.common.cache.ReadCaches(java.time.Duration.ofMinutes(5));
-        com.burapa.guildseedfinder.inventory.service.InventoryService service = new InventoryService(members(), flowers(), new InventoryDao(null) {
+        AtomicInteger loads = new AtomicInteger();
+        ReadCaches caches = new ReadCaches(Duration.ofMinutes(5));
+        InventoryService service = new InventoryService(members(), flowers(), new InventoryDao(null) {
             @Override public List<SeedOwnership> listOwnership() {
                 loads.incrementAndGet();
                 return List.of(new SeedOwnership("member-1", "flower-1"));

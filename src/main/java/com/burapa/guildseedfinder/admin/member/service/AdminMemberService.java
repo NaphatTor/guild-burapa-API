@@ -26,7 +26,7 @@ public class AdminMemberService {
     /** สร้างสมาชิกใหม่ (เฉพาะ ADMIN) */
     public MemberSummary create(UserProfile actor, Map<String, Object> body) {
         AdminAccess.require(actor);
-        com.burapa.guildseedfinder.admin.common.AdminRequests.MemberCreate request = AdminRequests.memberCreate(body);
+        AdminRequests.MemberCreate request = AdminRequests.memberCreate(body);
         try {
             return members.create(request);
         } finally {
@@ -38,7 +38,7 @@ public class AdminMemberService {
     public MemberSummary patch(UserProfile actor, String memberId, Map<String, Object> body) {
         AdminAccess.require(actor);
         String id = AdminRequests.memberId(memberId);
-        com.burapa.guildseedfinder.admin.common.AdminRequests.MemberPatch patch = AdminRequests.memberPatch(body);
+        AdminRequests.MemberPatch patch = AdminRequests.memberPatch(body);
         try {
             return members.patch(id, patch);
         } finally {

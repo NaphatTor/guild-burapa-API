@@ -23,6 +23,7 @@ import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
 import static org.junit.jupiter.api.Assertions.*;
+import java.util.Comparator;
 
 /** Real Firestore DAO behavior against the fixed local Emulator only. Synthetic fixtures, no production access. */
 @EnabledIfEnvironmentVariable(named = "RUN_PERFORMANCE_EMULATOR_TEST", matches = "true")
@@ -56,7 +57,7 @@ class PerformanceEmulatorTest {
         dao.saveScores(round, List.of(new PerformanceRequests.ScoreWrite(zero, ScoreKind.SCORE, 0),
                 new PerformanceRequests.ScoreWrite(noScore, ScoreKind.NO_SCORE, null),
                 new PerformanceRequests.ScoreWrite(absent, ScoreKind.ABSENT, null)), "fixture-admin");
-        List<com.burapa.guildseedfinder.performance.Model.ScoreEntry> stored = dao.scoresForRounds(List.of(round));
+        List<ScoreEntry> stored = dao.scoresForRounds(List.of(round));
         assertTrue(stored.contains(new ScoreEntry(zero, round, ScoreKind.SCORE, 0)));
         assertTrue(stored.contains(new ScoreEntry(noScore, round, ScoreKind.NO_SCORE, null)));
         assertTrue(stored.contains(new ScoreEntry(absent, round, ScoreKind.ABSENT, null)));
@@ -86,7 +87,7 @@ class PerformanceEmulatorTest {
         dao.addDonation(id, new DonationRecord(6980, "2026-10-25"), "fixture-admin");
         DonationRecord afterLateEntry = dao.addDonation(id, new DonationRecord(4710, "2026-10-11"), "fixture-admin");
         assertEquals(new DonationRecord(6980, "2026-10-25"), afterLateEntry);
-        com.burapa.guildseedfinder.performance.Model.DonationHistory history = dao.donationHistory(id);
+        DonationHistory history = dao.donationHistory(id);
         assertEquals(new DonationRecord(6980, "2026-10-25"), history.latest());
         assertEquals(List.of("2026-10-25", "2026-10-11", "2026-10-04"), history.updates().stream().map(DonationRecord::recordedOn).toList());
         assertEquals(new DonationRecord(6980, "2026-10-25"), dao.latestDonations().get(id));
@@ -103,22 +104,22 @@ class PerformanceEmulatorTest {
                 "1,1,Import Alpha,ปกติ,0,ไม่มีคะแนน,100",
                 "2,2,Import Beta,สมาชิกใหม่,-,250,",
                 "3,,Import Gone,ออก/พ้นสภาพ,5,5,");
-        com.burapa.guildseedfinder.performance.service.PerformanceImportPlan.Mapping mapping = new PerformanceImportPlan.Mapping(Map.of("Import Alpha", alpha, "Import Beta", beta),
+        PerformanceImportPlan.Mapping mapping = new PerformanceImportPlan.Mapping(Map.of("Import Alpha", alpha, "Import Beta", beta),
                 Map.of("บริจาครอบ X (สะสม)", "2026-10-25"));
-        com.burapa.guildseedfinder.performance.service.PerformanceImportPlan plan = PerformanceImportPlan.parse(master, null, mapping);
+        PerformanceImportPlan plan = PerformanceImportPlan.parse(master, null, mapping);
         assertEquals(0, plan.errors(), plan.issues.toString());
         PerformanceImportCli.inspect(plan, dao);
         assertEquals(0, plan.errors(), plan.issues.toString());
         Map<String,Object> first = PerformanceImportCli.apply(plan, dao);
         assertEquals(2, first.get("roundsCreated"));
-        com.burapa.guildseedfinder.performance.service.PerformanceImportPlan again = PerformanceImportPlan.parse(master, null, mapping);
+        PerformanceImportPlan again = PerformanceImportPlan.parse(master, null, mapping);
         PerformanceImportCli.inspect(again, dao);
         assertEquals(0, again.errors(), "rerun sees the same dates");
         Map<String,Object> second = PerformanceImportCli.apply(again, dao);
         assertEquals(0, second.get("roundsCreated"));
         assertEquals(List.of(new RoundScore(base, ScoreKind.SCORE, 0), new RoundScore(base + 1, ScoreKind.NO_SCORE, null)),
-                dao.scoresForMember(alpha).stream().map(ScoreEntry::toRoundScore).sorted(java.util.Comparator.comparingInt(RoundScore::roundNo)).toList());
-        com.burapa.guildseedfinder.performance.Model.DonationHistory history = dao.donationHistory(alpha);
+                dao.scoresForMember(alpha).stream().map(ScoreEntry::toRoundScore).sorted(Comparator.comparingInt(RoundScore::roundNo)).toList());
+        DonationHistory history = dao.donationHistory(alpha);
         assertEquals(1, history.updates().size(), "rerun rewrote the dated snapshot instead of adding one");
         assertEquals(new DonationRecord(100, "2026-10-25"), history.latest());
         assertEquals(List.of("Import Gone"), again.skippedDeparted);

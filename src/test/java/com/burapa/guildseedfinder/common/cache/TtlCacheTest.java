@@ -9,13 +9,20 @@ import java.time.ZoneOffset;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
+import java.time.ZoneId;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 class TtlCacheTest {
     /** นาฬิกาที่เลื่อนเวลาเองได้ */
     static final class MovableClock extends Clock {
         Instant now = Instant.parse("2026-10-29T00:00:00Z");
         @Override public ZoneOffset getZone() { return ZoneOffset.UTC; }
-        @Override public Clock withZone(java.time.ZoneId zone) { return this; }
+        @Override public Clock withZone(ZoneId zone) { return this; }
         @Override public Instant instant() { return now; }
     }
 
@@ -57,40 +64,40 @@ class TtlCacheTest {
 
     @Test
     void simultaneousMissesShareOneLoad() throws Exception {
-        java.util.concurrent.CountDownLatch entered = new java.util.concurrent.CountDownLatch(1);
-        java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
-        try (java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
-            java.util.concurrent.Future<String> first = pool.submit(() -> cache.get(() -> {
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
+            Future<String> first = pool.submit(() -> cache.get(() -> {
                 entered.countDown();
-                try { release.await(5, java.util.concurrent.TimeUnit.SECONDS); } catch (InterruptedException e) { throw new IllegalStateException(e); }
+                try { release.await(5, TimeUnit.SECONDS); } catch (InterruptedException e) { throw new IllegalStateException(e); }
                 return load();
             }));
-            assertTrue(entered.await(5, java.util.concurrent.TimeUnit.SECONDS));
-            java.util.concurrent.Future<String> second = pool.submit(() -> cache.get(this::load));
+            assertTrue(entered.await(5, TimeUnit.SECONDS));
+            Future<String> second = pool.submit(() -> cache.get(this::load));
             Thread.sleep(100); // second is now waiting on the first load
             release.countDown();
-            assertEquals("v1", first.get(5, java.util.concurrent.TimeUnit.SECONDS));
-            assertEquals("v1", second.get(5, java.util.concurrent.TimeUnit.SECONDS));
+            assertEquals("v1", first.get(5, TimeUnit.SECONDS));
+            assertEquals("v1", second.get(5, TimeUnit.SECONDS));
         }
         assertEquals(1, loads.get());
     }
 
     @Test
     void aWaiterGetsTheSameFailureAndNothingIsStored() throws Exception {
-        java.util.concurrent.CountDownLatch entered = new java.util.concurrent.CountDownLatch(1);
-        java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
-        try (java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
-            java.util.concurrent.Future<String> first = pool.submit(() -> cache.get(() -> {
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
+            Future<String> first = pool.submit(() -> cache.get(() -> {
                 entered.countDown();
-                try { release.await(5, java.util.concurrent.TimeUnit.SECONDS); } catch (InterruptedException e) { throw new IllegalStateException(e); }
+                try { release.await(5, TimeUnit.SECONDS); } catch (InterruptedException e) { throw new IllegalStateException(e); }
                 throw new IllegalArgumentException("down");
             }));
-            assertTrue(entered.await(5, java.util.concurrent.TimeUnit.SECONDS));
-            java.util.concurrent.Future<String> second = pool.submit(() -> cache.get(this::load));
+            assertTrue(entered.await(5, TimeUnit.SECONDS));
+            Future<String> second = pool.submit(() -> cache.get(this::load));
             Thread.sleep(100);
             release.countDown();
-            java.util.concurrent.ExecutionException firstFailure = assertThrows(java.util.concurrent.ExecutionException.class, () -> first.get(5, java.util.concurrent.TimeUnit.SECONDS));
-            java.util.concurrent.ExecutionException secondFailure = assertThrows(java.util.concurrent.ExecutionException.class, () -> second.get(5, java.util.concurrent.TimeUnit.SECONDS));
+            ExecutionException firstFailure = assertThrows(ExecutionException.class, () -> first.get(5, TimeUnit.SECONDS));
+            ExecutionException secondFailure = assertThrows(ExecutionException.class, () -> second.get(5, TimeUnit.SECONDS));
             assertInstanceOf(IllegalArgumentException.class, firstFailure.getCause());
             assertInstanceOf(IllegalArgumentException.class, secondFailure.getCause());
         }
@@ -100,7 +107,7 @@ class TtlCacheTest {
 
     @Test
     void zeroTtlDisablesCaching() {
-        com.burapa.guildseedfinder.common.cache.TtlCache<String> disabled = new TtlCache<String>(Duration.ZERO, clock);
+        TtlCache<String> disabled = new TtlCache<String>(Duration.ZERO, clock);
         disabled.get(this::load);
         disabled.get(this::load);
         assertEquals(2, loads.get());
@@ -108,11 +115,11 @@ class TtlCacheTest {
 
     @Test
     void eachChangeClearsOnlyTheListsItAffects() {
-        com.burapa.guildseedfinder.common.cache.ReadCaches caches = new ReadCaches(Duration.ofMinutes(5), clock);
+        ReadCaches caches = new ReadCaches(Duration.ofMinutes(5), clock);
         AtomicInteger[] counts = new AtomicInteger[ReadCaches.Key.values().length];
         for (int i = 0; i < counts.length; i++) counts[i] = new AtomicInteger();
         Runnable readAll = () -> {
-            for (com.burapa.guildseedfinder.common.cache.ReadCaches.Key key : ReadCaches.Key.values())
+            for (ReadCaches.Key key : ReadCaches.Key.values())
                 caches.get(key, () -> counts[key.ordinal()].incrementAndGet());
         };
         // Order of counts: FLOWERS, MEMBERS, INVENTORY, PERFORMANCE
@@ -129,7 +136,7 @@ class TtlCacheTest {
 
     @Test
     void partsOfOneKeyAreCachedSeparatelyAndClearedTogether() {
-        com.burapa.guildseedfinder.common.cache.ReadCaches caches = new ReadCaches(Duration.ofMinutes(5), clock);
+        ReadCaches caches = new ReadCaches(Duration.ofMinutes(5), clock);
         AtomicInteger loads = new AtomicInteger();
         caches.get(ReadCaches.Key.PERFORMANCE, "a", loads::incrementAndGet);
         caches.get(ReadCaches.Key.PERFORMANCE, "a", loads::incrementAndGet);
@@ -143,7 +150,7 @@ class TtlCacheTest {
 
     @Test
     void tooManyPartsResetTheKeyInsteadOfGrowingWithoutLimit() {
-        com.burapa.guildseedfinder.common.cache.ReadCaches caches = new ReadCaches(Duration.ofMinutes(5), clock);
+        ReadCaches caches = new ReadCaches(Duration.ofMinutes(5), clock);
         AtomicInteger loads = new AtomicInteger();
         for (int i = 0; i < ReadCaches.MAX_PARTS; i++) caches.get(ReadCaches.Key.PERFORMANCE, i, loads::incrementAndGet);
         caches.get(ReadCaches.Key.PERFORMANCE, 0, loads::incrementAndGet);

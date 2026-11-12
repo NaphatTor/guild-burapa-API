@@ -16,11 +16,12 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
+import java.util.Optional;
 
 class InventoryDaoTest {
     @Test
     void parsesTheMembersMap() {
-        java.util.Optional<Map<String,List<String>>> parsed = InventoryDao.parse(Map.of("m1", List.of("f1", "f2"), "m2", List.of()));
+        Optional<Map<String,List<String>>> parsed = InventoryDao.parse(Map.of("m1", List.of("f1", "f2"), "m2", List.of()));
         assertEquals(Map.of("m1", List.of("f1", "f2"), "m2", List.of()), parsed.orElseThrow());
     }
 
@@ -36,7 +37,7 @@ class InventoryDaoTest {
     @Test
     void aCompleteSummaryIsOneReadAndNoTransaction() throws Exception {
         Firestore firestore = summary(true, Map.of("m1", List.of("f1"), "m2", List.of("f1", "f2")));
-        List<com.burapa.guildseedfinder.inventory.Model.SeedOwnership> owners = new InventoryDao(firestore).listOwnership();
+        List<SeedOwnership> owners = new InventoryDao(firestore).listOwnership();
         assertEquals(List.of(new SeedOwnership("m1", "f1"), new SeedOwnership("m2", "f1"), new SeedOwnership("m2", "f2")), owners);
         verify(firestore, never()).runTransaction(any(Transaction.Function.class));
     }

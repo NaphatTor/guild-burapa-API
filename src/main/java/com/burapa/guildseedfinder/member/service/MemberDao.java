@@ -3,14 +3,13 @@ package com.burapa.guildseedfinder.member.service;
 import com.burapa.guildseedfinder.member.Model.MemberSummary;
 
 import com.burapa.guildseedfinder.common.error.DataUnavailableException;
+import com.burapa.guildseedfinder.common.firebase.FirestoreCalls;
 import com.google.cloud.firestore.DocumentSnapshot;
 import com.google.cloud.firestore.Firestore;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
+import java.util.Map;
 
 @Repository
 public class MemberDao {
@@ -21,20 +20,13 @@ public class MemberDao {
 
     /** อ่านสมาชิกที่ active จาก Firestore (timeout 5 วินาที) ถ้าล้มเหลวจะโยน DataUnavailableException */
     public List<MemberSummary> listActive() {
-        try {
-            return firestore.collection("members").whereEqualTo("active", true).get().get(5, TimeUnit.SECONDS)
-                    .getDocuments().stream().map(MemberDao::map).toList();
-        } catch (InterruptedException exception) {
-            Thread.currentThread().interrupt();
-            throw new DataUnavailableException();
-        } catch (ExecutionException | TimeoutException exception) {
-            throw new DataUnavailableException();
-        }
+        return FirestoreCalls.await(firestore.collection("members").whereEqualTo("active", true).get(), 5)
+                .getDocuments().stream().map(MemberDao::map).toList();
     }
 
     /** แปลงเอกสาร Firestore เป็น MemberSummary และตรวจความถูกต้องของข้อมูลแต่ละ field */
     private static MemberSummary map(DocumentSnapshot document) {
-        java.util.Map<String,Object> data = document.getData();
+        Map<String,Object> data = document.getData();
         if (data == null || !(data.get("gameName") instanceof String gameName)
                 || gameName.isBlank() || gameName.codePointCount(0, gameName.length()) > 100
                 || !(data.get("active") instanceof Boolean active) || !active

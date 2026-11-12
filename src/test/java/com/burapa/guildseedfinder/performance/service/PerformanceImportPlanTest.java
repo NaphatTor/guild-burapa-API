@@ -50,7 +50,7 @@ class PerformanceImportPlanTest {
 
     @Test
     void readsRoundsDatesAndAllScoreKindsAndSkipsDepartedAndEmptyRounds() {
-        com.burapa.guildseedfinder.performance.service.PerformanceImportPlan plan = PerformanceImportPlan.parse(MASTER, DONATIONS, new PerformanceImportPlan.Mapping(members("alpha-id", "beta-id"), COLUMNS));
+        PerformanceImportPlan plan = PerformanceImportPlan.parse(MASTER, DONATIONS, new PerformanceImportPlan.Mapping(members("alpha-id", "beta-id"), COLUMNS));
         assertEquals(0, plan.errors(), plan.issues.toString());
         assertEquals(230, plan.sheetThreshold);
         // Round 4 has neither a date nor any value, so it is not created.
@@ -70,32 +70,32 @@ class PerformanceImportPlanTest {
     @Test
     void roundNumbersOutsideTheReadableRangeAreErrorsNotWrittenData() {
         for (String bad : List.of("คะแนน รอบ 0", "คะแนน รอบ 100001")) {
-            com.burapa.guildseedfinder.performance.service.PerformanceImportPlan plan = PerformanceImportPlan.parse(MASTER.replace("คะแนน รอบ 3", bad), DONATIONS,
+            PerformanceImportPlan plan = PerformanceImportPlan.parse(MASTER.replace("คะแนน รอบ 3", bad), DONATIONS,
                     new PerformanceImportPlan.Mapping(members("alpha-id", "beta-id"), COLUMNS));
             assertTrue(plan.issues.stream().anyMatch(issue -> issue.code().equals("ROUND_NO_OUT_OF_RANGE")), bad + " " + plan.issues);
             assertFalse(plan.rounds.keySet().stream().anyMatch(no -> no < 1 || no > 100_000), bad);
         }
-        com.burapa.guildseedfinder.performance.service.PerformanceImportPlan edge = PerformanceImportPlan.parse(MASTER.replace("คะแนน รอบ 3", "คะแนน รอบ 100000"), DONATIONS,
+        PerformanceImportPlan edge = PerformanceImportPlan.parse(MASTER.replace("คะแนน รอบ 3", "คะแนน รอบ 100000"), DONATIONS,
                 new PerformanceImportPlan.Mapping(members("alpha-id", "beta-id"), COLUMNS));
         assertTrue(edge.issues.stream().noneMatch(issue -> issue.code().equals("ROUND_NO_OUT_OF_RANGE")), edge.issues.toString());
     }
 
     @Test
     void scoresAndDonationsAboveWhatTheApiAcceptsAreErrors() {
-        com.burapa.guildseedfinder.performance.service.PerformanceImportPlan tooHighScore = PerformanceImportPlan.parse(MASTER.replace("\"1,098\"", "10000001"), DONATIONS,
+        PerformanceImportPlan tooHighScore = PerformanceImportPlan.parse(MASTER.replace("\"1,098\"", "10000001"), DONATIONS,
                 new PerformanceImportPlan.Mapping(members("alpha-id", "beta-id"), COLUMNS));
         assertTrue(tooHighScore.issues.stream().anyMatch(issue -> issue.code().equals("SCORE_CELL_UNREADABLE")), tooHighScore.issues.toString());
-        com.burapa.guildseedfinder.performance.service.PerformanceImportPlan edgeScore = PerformanceImportPlan.parse(MASTER.replace("\"1,098\"", "10000000"), DONATIONS,
+        PerformanceImportPlan edgeScore = PerformanceImportPlan.parse(MASTER.replace("\"1,098\"", "10000000"), DONATIONS,
                 new PerformanceImportPlan.Mapping(members("alpha-id", "beta-id"), COLUMNS));
         assertEquals(0, edgeScore.errors(), edgeScore.issues.toString());
-        com.burapa.guildseedfinder.performance.service.PerformanceImportPlan tooHighDonation = PerformanceImportPlan.parse(MASTER, DONATIONS.replace("\"6,650\"", "1000000000001"),
+        PerformanceImportPlan tooHighDonation = PerformanceImportPlan.parse(MASTER, DONATIONS.replace("\"6,650\"", "1000000000001"),
                 new PerformanceImportPlan.Mapping(members("alpha-id", "beta-id"), COLUMNS));
         assertTrue(tooHighDonation.issues.stream().anyMatch(issue -> issue.code().equals("DONATION_CELL_UNREADABLE")), tooHighDonation.issues.toString());
     }
 
     @Test
     void sameRoundNumberInTwoColumnsIsAnErrorNotASilentOverwrite() {
-        com.burapa.guildseedfinder.performance.service.PerformanceImportPlan plan = PerformanceImportPlan.parse(MASTER.replace("คะแนน รอบ 2", "คะแนน รอบ 1"), DONATIONS,
+        PerformanceImportPlan plan = PerformanceImportPlan.parse(MASTER.replace("คะแนน รอบ 2", "คะแนน รอบ 1"), DONATIONS,
                 new PerformanceImportPlan.Mapping(members("alpha-id", "beta-id"), COLUMNS));
         assertTrue(plan.issues.stream().anyMatch(issue -> issue.code().equals("DUPLICATE_ROUND_COLUMN")), plan.issues.toString());
     }
@@ -103,7 +103,7 @@ class PerformanceImportPlanTest {
     @Test
     void donationTabStatusCannotOverrideMasterForADepartedMember() {
         // Master says Fixture Alpha left; the donation tab still says ปกติ. Master wins, so no donation is imported.
-        com.burapa.guildseedfinder.performance.service.PerformanceImportPlan plan = PerformanceImportPlan.parse(MASTER.replace("1,13,Fixture Alpha,ปกติ", "1,13,Fixture Alpha,ออก/พ้นสภาพ"), DONATIONS,
+        PerformanceImportPlan plan = PerformanceImportPlan.parse(MASTER.replace("1,13,Fixture Alpha,ปกติ", "1,13,Fixture Alpha,ออก/พ้นสภาพ"), DONATIONS,
                 new PerformanceImportPlan.Mapping(members("alpha-id", "beta-id"), COLUMNS));
         assertNull(plan.donations.get("alpha-id"));
         assertEquals(List.of(new DonationRecord(70, "2026-10-25")), plan.donations.get("beta-id"));
@@ -112,7 +112,7 @@ class PerformanceImportPlanTest {
     @Test
     void headerWithNonBreakingSpaceIsStillRecognised() {
         String nbsp = String.valueOf((char) 0xA0);
-        com.burapa.guildseedfinder.performance.service.PerformanceImportPlan plan = PerformanceImportPlan.parse(MASTER.replace("คะแนน รอบ 2", "คะแนน" + nbsp + "รอบ 2"), DONATIONS,
+        PerformanceImportPlan plan = PerformanceImportPlan.parse(MASTER.replace("คะแนน รอบ 2", "คะแนน" + nbsp + "รอบ 2"), DONATIONS,
                 new PerformanceImportPlan.Mapping(members("alpha-id", "beta-id"), COLUMNS));
         assertEquals(0, plan.errors(), plan.issues.toString());
         assertTrue(plan.rounds.containsKey(2), plan.rounds.toString());
@@ -120,25 +120,25 @@ class PerformanceImportPlanTest {
 
     @Test
     void donationsAreDatedSnapshotsNeverSummedAndConflictsAreErrors() {
-        com.burapa.guildseedfinder.performance.service.PerformanceImportPlan plan = PerformanceImportPlan.parse(MASTER, DONATIONS, new PerformanceImportPlan.Mapping(members("alpha-id", "beta-id"), COLUMNS));
+        PerformanceImportPlan plan = PerformanceImportPlan.parse(MASTER, DONATIONS, new PerformanceImportPlan.Mapping(members("alpha-id", "beta-id"), COLUMNS));
         assertEquals(List.of(new DonationRecord(3110, "2026-10-04"), new DonationRecord(4920, "2026-10-11"), new DonationRecord(6650, "2026-10-25")),
                 plan.donations.get("alpha-id"));
         assertEquals(List.of(new DonationRecord(70, "2026-10-25")), plan.donations.get("beta-id"));
         // Two columns mapped to one date with different totals (Alpha: 3,110 vs 6,650) is an error, never a merge or a sum.
         HashMap<String,String> conflicting = new HashMap<>(COLUMNS); conflicting.put("บริจาครอบ 3 (สะสม)", "2026-10-25");
-        com.burapa.guildseedfinder.performance.service.PerformanceImportPlan conflict = PerformanceImportPlan.parse(MASTER, DONATIONS, new PerformanceImportPlan.Mapping(members("alpha-id", "beta-id"), conflicting));
+        PerformanceImportPlan conflict = PerformanceImportPlan.parse(MASTER, DONATIONS, new PerformanceImportPlan.Mapping(members("alpha-id", "beta-id"), conflicting));
         assertTrue(conflict.issues.stream().anyMatch(issue -> issue.code().equals("DONATION_CONFLICT_SAME_DATE")), conflict.issues.toString());
     }
 
     @Test
     void unmappedOrDoubleMappedMembersAreErrorsNeverGuesses() {
         HashMap<String,String> missing = new HashMap<String, String>(); missing.put("Fixture Alpha", "alpha-id");
-        com.burapa.guildseedfinder.performance.service.PerformanceImportPlan plan = PerformanceImportPlan.parse(MASTER, null, new PerformanceImportPlan.Mapping(missing, Map.of()));
+        PerformanceImportPlan plan = PerformanceImportPlan.parse(MASTER, null, new PerformanceImportPlan.Mapping(missing, Map.of()));
         assertTrue(plan.issues.contains(new PerformanceImportPlan.Issue("error", "UNMAPPED_MEMBER", "Fixture Beta")));
         assertTrue(plan.issues.stream().noneMatch(issue -> issue.where().equals("Fixture Gone")), "departed members need no mapping");
-        com.burapa.guildseedfinder.performance.service.PerformanceImportPlan twice = PerformanceImportPlan.parse(MASTER, null, new PerformanceImportPlan.Mapping(members("same-id", "same-id"), Map.of()));
+        PerformanceImportPlan twice = PerformanceImportPlan.parse(MASTER, null, new PerformanceImportPlan.Mapping(members("same-id", "same-id"), Map.of()));
         assertTrue(twice.issues.stream().anyMatch(issue -> issue.code().equals("MEMBER_ID_MAPPED_TWICE")));
-        com.burapa.guildseedfinder.performance.service.PerformanceImportPlan badId = PerformanceImportPlan.parse(MASTER, null, new PerformanceImportPlan.Mapping(members("../x", "beta-id"), Map.of()));
+        PerformanceImportPlan badId = PerformanceImportPlan.parse(MASTER, null, new PerformanceImportPlan.Mapping(members("../x", "beta-id"), Map.of()));
         assertTrue(badId.issues.stream().anyMatch(issue -> issue.code().equals("INVALID_MEMBER_ID")));
     }
 
@@ -157,10 +157,10 @@ class PerformanceImportPlanTest {
     @Test
     void aDonationColumnTheMappingDoesNotNameStopsTheImport() {
         HashMap<String,String> partial = new HashMap<>(COLUMNS); partial.remove("บริจาค รอบ 4 (สะสม)");
-        com.burapa.guildseedfinder.performance.service.PerformanceImportPlan plan = PerformanceImportPlan.parse(MASTER, DONATIONS, new PerformanceImportPlan.Mapping(members("alpha-id", "beta-id"), partial));
+        PerformanceImportPlan plan = PerformanceImportPlan.parse(MASTER, DONATIONS, new PerformanceImportPlan.Mapping(members("alpha-id", "beta-id"), partial));
         assertTrue(plan.issues.contains(new PerformanceImportPlan.Issue("error", "DONATION_COLUMN_NOT_MAPPED", "บริจาค รอบ 4 (สะสม)")), plan.issues.toString());
         HashMap<String,String> placeholder = new HashMap<>(COLUMNS); placeholder.put("บริจาค รอบ 4 (สะสม)", "<กรอกวันที่>");
-        com.burapa.guildseedfinder.performance.service.PerformanceImportPlan unfilled = PerformanceImportPlan.parse(MASTER, DONATIONS, new PerformanceImportPlan.Mapping(members("alpha-id", "beta-id"), placeholder));
+        PerformanceImportPlan unfilled = PerformanceImportPlan.parse(MASTER, DONATIONS, new PerformanceImportPlan.Mapping(members("alpha-id", "beta-id"), placeholder));
         assertTrue(unfilled.issues.stream().anyMatch(issue -> issue.code().equals("INVALID_DONATION_DATE")));
     }
 
@@ -168,7 +168,7 @@ class PerformanceImportPlanTest {
     void donationSheetStopsAtTheSummaryBlockBelowTheMemberTable() {
         // The real sheet keeps a status summary and analysis tables under the members; their rows must never be read as members.
         String withSummary = DONATIONS + "\n,,,,,,\n,,,,,,\nสรุปภาพรวมสถานะ,,,,,,\n,,ปกติ,16,,,\n,,Fixture Alpha,2240,150,70,9999";
-        com.burapa.guildseedfinder.performance.service.PerformanceImportPlan plan = PerformanceImportPlan.parse(MASTER, withSummary, new PerformanceImportPlan.Mapping(members("alpha-id", "beta-id"), COLUMNS));
+        PerformanceImportPlan plan = PerformanceImportPlan.parse(MASTER, withSummary, new PerformanceImportPlan.Mapping(members("alpha-id", "beta-id"), COLUMNS));
         assertTrue(plan.issues.isEmpty(), plan.issues.toString());
         assertEquals(new DonationRecord(6650, "2026-10-25"), plan.donations.get("alpha-id").getLast());
     }

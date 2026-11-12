@@ -25,6 +25,7 @@ import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import org.springframework.test.web.servlet.ResultActions;
 
 @SpringBootTest(classes = FirebaseIdTokenVerifierTest.TestApplication.class)
 @AutoConfigureMockMvc
@@ -73,7 +74,7 @@ class FirebaseIdTokenVerifierTest {
         return new FirebaseAuthException(code, "sdk-private-detail", null, null, authCode);
     }
     private void assertFailure(int expected, String code) throws Exception {
-        org.springframework.test.web.servlet.ResultActions result = mvc.perform(get("/api/v1/auth/me").header("Authorization", "Bearer fixture-token"))
+        ResultActions result = mvc.perform(get("/api/v1/auth/me").header("Authorization", "Bearer fixture-token"))
                 .andExpect(status().is(expected)).andExpect(jsonPath("$.error.code").value(code))
                 .andExpect(content().string(not(containsString("sdk-private-detail"))))
                 .andExpect(content().string(not(containsString("fixture-token"))))

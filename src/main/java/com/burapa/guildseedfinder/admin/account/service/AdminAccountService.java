@@ -23,8 +23,8 @@ public class AdminAccountService {
     /** สร้างบัญชีใหม่ (เฉพาะ ADMIN): จองชื่อ สร้างผู้ใช้ใน Firebase เตรียมโปรไฟล์ แล้วเปิดใช้งาน */
     public UserProfile create(UserProfile actor, Map<String, Object> body) {
         AdminAccess.require(actor);
-        com.burapa.guildseedfinder.admin.common.AdminRequests.AccountCreate request = AdminRequests.accountCreate(body);
-        com.burapa.guildseedfinder.admin.account.Model.PendingAccount pending = accounts.reserve(request);
+        AdminRequests.AccountCreate request = AdminRequests.accountCreate(body);
+        PendingAccount pending = accounts.reserve(request);
         firebase.ensureUser(pending, request.temporaryPassword());
         accounts.prepare(pending);
         firebase.enable(pending.uid());

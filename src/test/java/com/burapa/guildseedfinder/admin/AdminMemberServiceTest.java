@@ -31,7 +31,7 @@ class AdminMemberServiceTest {
         MemberSummary expected = new MemberSummary("id", "Player", null, true, 0);
         when(dao.create(any())).thenReturn(expected);
         assertEquals(expected, service.create(AdminAccountServiceTest.ADMIN, Map.of("gameName", " Player ")));
-        ArgumentCaptor<com.burapa.guildseedfinder.admin.common.AdminRequests.MemberCreate> captor = ArgumentCaptor.forClass(AdminRequests.MemberCreate.class);
+        ArgumentCaptor<AdminRequests.MemberCreate> captor = ArgumentCaptor.forClass(AdminRequests.MemberCreate.class);
         verify(dao).create(captor.capture()); assertEquals("Player", captor.getValue().gameName());
         service.patch(AdminAccountServiceTest.ADMIN, "id", Map.of("active", false));
         verify(dao).patch(eq("id"), argThat(patch -> Boolean.FALSE.equals(patch.active())));

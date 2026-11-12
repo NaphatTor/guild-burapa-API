@@ -4,6 +4,8 @@ import jakarta.validation.Validation;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
+import jakarta.validation.Validator;
+import jakarta.validation.ValidatorFactory;
 
 class FirebaseConfigurationTest {
     @Test
@@ -23,8 +25,8 @@ class FirebaseConfigurationTest {
 
     @Test
     void onlyBurapaProjectIsAccepted() {
-        try (jakarta.validation.ValidatorFactory factory = Validation.buildDefaultValidatorFactory()) {
-            jakarta.validation.Validator validator = factory.getValidator();
+        try (ValidatorFactory factory = Validation.buildDefaultValidatorFactory()) {
+            Validator validator = factory.getValidator();
             assertTrue(validator.validate(new FirebaseProperties("burapa-ed6dd", false)).isEmpty());
             assertFalse(validator.validate(new FirebaseProperties("another-project", false)).isEmpty());
             assertFalse(validator.validate(new FirebaseProperties(null, false)).isEmpty());

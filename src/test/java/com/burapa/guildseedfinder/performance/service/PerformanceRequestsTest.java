@@ -35,7 +35,7 @@ class PerformanceRequestsTest {
 
     @Test
     void scoreZeroNoScoreAbsentAndClearStayDistinct() {
-        List<com.burapa.guildseedfinder.performance.service.PerformanceRequests.ScoreWrite> entries = PerformanceRequests.scores(Map.of("entries", List.of(
+        List<PerformanceRequests.ScoreWrite> entries = PerformanceRequests.scores(Map.of("entries", List.of(
                 Map.of("memberId", "m-1", "kind", "SCORE", "score", 0),
                 Map.of("memberId", "m-2", "kind", "NO_SCORE"),
                 nullScore("m-3", "ABSENT"),
@@ -90,14 +90,14 @@ class PerformanceRequestsTest {
 
     @Test
     void latestDonationIsTheNewestSnapshotNeverASum() {
-        com.burapa.guildseedfinder.performance.Model.DonationRecord october4 = new DonationRecord(3330, "2026-10-04");
-        com.burapa.guildseedfinder.performance.Model.DonationRecord october11 = new DonationRecord(4710, "2026-10-11");
-        com.burapa.guildseedfinder.performance.Model.DonationRecord october25 = new DonationRecord(6980, "2026-10-25");
+        DonationRecord october4 = new DonationRecord(3330, "2026-10-04");
+        DonationRecord october11 = new DonationRecord(4710, "2026-10-11");
+        DonationRecord october25 = new DonationRecord(6980, "2026-10-25");
         DonationRecord latest = null;
-        for (com.burapa.guildseedfinder.performance.Model.DonationRecord record : List.of(october4, october25, october11)) latest = DonationLatest.choose(latest, record);
+        for (DonationRecord record : List.of(october4, october25, october11)) latest = DonationLatest.choose(latest, record);
         // Recorded out of order: the 25 Oct snapshot stays latest and nothing is added up (3330 + 4710 + 6980).
         assertEquals(october25, latest);
-        com.burapa.guildseedfinder.performance.Model.DonationRecord sameDayFix = new DonationRecord(6900, "2026-10-25");
+        DonationRecord sameDayFix = new DonationRecord(6900, "2026-10-25");
         assertEquals(sameDayFix, DonationLatest.choose(october25, sameDayFix));
     }
 

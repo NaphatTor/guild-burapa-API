@@ -11,6 +11,7 @@ import java.security.Principal;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import java.lang.reflect.Method;
 
 /**
  * ReadCaches เก็บผลชุดเดียวให้ทุกผู้ใช้ ถ้าวันหนึ่ง endpoint เหล่านี้เริ่มรับผู้ใช้หรือ parameter เข้ามากรองข้อมูล
@@ -27,7 +28,7 @@ class ReadCachesContractTest {
     /** PerformanceController ใช้ cache แยกตาม parameter (จำนวนรอบ, memberId) ซึ่งต้องไม่ใช่ตัวตนของผู้เรียก */
     @Test
     void cachedPerformanceEndpointsTakeNoCaller() {
-        for (java.lang.reflect.Method method : PerformanceController.class.getDeclaredMethods()) {
+        for (Method method : PerformanceController.class.getDeclaredMethods()) {
             if (!Modifier.isPublic(method.getModifiers())) continue;
             for (Class<?> type : method.getParameterTypes())
                 assertFalse(Principal.class.isAssignableFrom(type)

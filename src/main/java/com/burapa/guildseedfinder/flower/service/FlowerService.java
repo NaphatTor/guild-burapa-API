@@ -31,6 +31,13 @@ public class FlowerService {
                 .toList());
     }
 
+    /** ดึงดอกไม้ทุกชนิดรวมที่ปิดใช้งาน (เรียงแบบเดียวกัน) ให้หน้าเลือกเมล็ดแสดงชื่อดอกไม้ที่ถืออยู่ก่อนถูกปิด */
+    public List<FlowerSummary> listAll() {
+        return caches.get(ReadCaches.Key.FLOWERS, "all", () -> flowers.listAll().stream()
+                .sorted(Comparator.comparing(FlowerSummary::name).thenComparing(FlowerSummary::flowerId))
+                .toList());
+    }
+
     /** ตรวจและ normalize ชื่อ แล้วสร้างดอกไม้ใหม่ผ่าน DAO */
     public FlowerSummary create(String rawName, String uid) {
         String normalized = FlowerName.normalize(rawName);

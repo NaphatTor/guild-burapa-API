@@ -5,6 +5,7 @@ import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseAuthException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.stereotype.Component;
+import com.google.firebase.auth.AuthErrorCode;
 
 @Component
 public class FirebaseIdTokenVerifier implements IdTokenVerifier {
@@ -21,7 +22,7 @@ public class FirebaseIdTokenVerifier implements IdTokenVerifier {
         } catch (FirebaseAuthException exception) {
             // Firebase Admin 9.11.0: only identity rejection is a client authentication failure.
             // Certificate fetching, configuration and unclassified SDK failures fail closed as 503.
-            com.google.firebase.auth.AuthErrorCode code = exception.getAuthErrorCode();
+            AuthErrorCode code = exception.getAuthErrorCode();
             if (code != null) {
                 switch (code) {
                     case INVALID_ID_TOKEN, EXPIRED_ID_TOKEN, REVOKED_ID_TOKEN,

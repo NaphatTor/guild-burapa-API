@@ -51,9 +51,9 @@ public class ReadCaches {
      */
     @SuppressWarnings("unchecked")
     public <T> T get(Key key, Object part, Supplier<T> loader) {
-        ConcurrentMap<Object,com.burapa.guildseedfinder.common.cache.TtlCache<Object>> parts = caches.get(key);
+        ConcurrentMap<Object,TtlCache<Object>> parts = caches.get(key);
         if (parts.size() >= MAX_PARTS && !parts.containsKey(part)) parts.clear();
-        com.burapa.guildseedfinder.common.cache.TtlCache<Object> cache = parts.computeIfAbsent(part, ignored -> new TtlCache<>(ttl, clock));
+        TtlCache<Object> cache = parts.computeIfAbsent(part, ignored -> new TtlCache<>(ttl, clock));
         return (T) cache.get((Supplier<Object>) (Supplier<?>) loader);
     }
 
@@ -72,7 +72,7 @@ public class ReadCaches {
     /** ล้างทุกชุดย่อยของ key: ให้ load ที่ค้างอยู่ไม่ถูกเก็บ แล้วทิ้งชุดย่อยทั้งหมด */
     private void invalidate(Key... keys) {
         for (Key key : keys) {
-            ConcurrentMap<Object,com.burapa.guildseedfinder.common.cache.TtlCache<Object>> parts = caches.get(key);
+            ConcurrentMap<Object,TtlCache<Object>> parts = caches.get(key);
             parts.values().forEach(TtlCache::invalidate);
             parts.clear();
         }
