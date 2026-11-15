@@ -27,13 +27,15 @@ class AdminLastAdminTest {
     private Transaction tx;
     private DocumentReference userRef;
     private QuerySnapshot activeAdmins;
+    private Query byRoleAndActive;
+    private Query byMember;
     private AdminAccountDao dao;
 
     @BeforeEach @SuppressWarnings("unchecked")
     void setup() throws Exception {
         Firestore db = mock(Firestore.class); tx = mock(Transaction.class);
         CollectionReference users = mock(CollectionReference.class); userRef = mock(DocumentReference.class);
-        Query byRole = mock(Query.class); Query byRoleAndActive = mock(Query.class);
+        Query byRole = mock(Query.class); byRoleAndActive = mock(Query.class);
         activeAdmins = mock(QuerySnapshot.class);
         when(db.collection("users")).thenReturn(users);
         when(users.document("admin-1")).thenReturn(userRef);
@@ -45,7 +47,7 @@ class AdminLastAdminTest {
         when(byRole.whereEqualTo("active", true)).thenReturn(byRoleAndActive);
         when(tx.get(byRoleAndActive)).thenReturn(ApiFutures.immediateFuture(activeAdmins));
         // No other account holds member m1.
-        Query byMember = mock(Query.class); QuerySnapshot noHolders = mock(QuerySnapshot.class);
+        byMember = mock(Query.class); QuerySnapshot noHolders = mock(QuerySnapshot.class);
         when(users.whereEqualTo("memberId", "m1")).thenReturn(byMember);
         when(tx.get(byMember)).thenReturn(ApiFutures.immediateFuture(noHolders)); when(noHolders.getDocuments()).thenReturn(List.of());
         DocumentSnapshot activeProfile = profile("admin-1", "ADMIN", true);
@@ -104,7 +106,9 @@ class AdminLastAdminTest {
         setAdmins();
         DocumentSnapshot inactiveProfile = profile("admin-1", "ADMIN", false);
         when(tx.get(userRef)).thenReturn(ApiFutures.immediateFuture(inactiveProfile));
-        dao.patch("admin-1", patch(Map.of("role", "MEMBER", "memberId", "m1")));
-        verify(tx, never()).get(any(Query.class));
+        var updated = dao.patch("admin-1", patch(Map.of("role", "MEMBER", "memberId", "m1")));
+        assertEquals("m1", updated.memberId());
+        verify(tx).get(byMember);
+        verify(tx, never()).get(byRoleAndActive);
     }
 }

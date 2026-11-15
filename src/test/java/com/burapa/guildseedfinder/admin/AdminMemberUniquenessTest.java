@@ -62,20 +62,23 @@ class AdminMemberUniquenessTest {
     }
 
     @Test void creatingAnAccountForAMemberAnotherAccountHoldsIsAConflict() {
-        when(allUsers.getDocuments()).thenReturn(List.of(holder("someone-else", "m1")));
+        QueryDocumentSnapshot existingHolder = holder("someone-else", "m1");
+        when(allUsers.getDocuments()).thenReturn(List.of(existingHolder));
         AdminRequests.AccountCreate request = new AdminRequests.AccountCreate("newbie", "secret1", UserRole.MEMBER, "m1");
         assertThrows(ConflictException.class, () -> dao.reserve(request));
         verify(tx, never()).create(any(), anyMap());
     }
 
     @Test void creatingAnAccountForAFreeMemberStillWorks() {
-        when(allUsers.getDocuments()).thenReturn(List.of(holder("someone-else", "m2")));
+        QueryDocumentSnapshot existingHolder = holder("someone-else", "m2");
+        when(allUsers.getDocuments()).thenReturn(List.of(existingHolder));
         AdminRequests.AccountCreate request = new AdminRequests.AccountCreate("newbie", "secret1", UserRole.MEMBER, "m1");
         assertEquals("newbie", dao.reserve(request).username());
     }
 
     @Test void remappingAnAccountToAHeldMemberIsAConflict() {
-        when(holders.getDocuments()).thenReturn(List.of(holder("someone-else", "m1")));
+        QueryDocumentSnapshot existingHolder = holder("someone-else", "m1");
+        when(holders.getDocuments()).thenReturn(List.of(existingHolder));
         AdminRequests.AccountPatch patch = AdminRequests.accountPatch(Map.of("memberId", "m1"));
         assertThrows(ConflictException.class, () -> dao.patch("worker-1", patch));
         verify(tx, never()).update(any(DocumentReference.class), anyMap());
