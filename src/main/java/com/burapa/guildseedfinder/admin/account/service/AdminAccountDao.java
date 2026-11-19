@@ -1,29 +1,29 @@
 package com.burapa.guildseedfinder.admin.account.service;
 
-import com.burapa.guildseedfinder.admin.account.Model.PendingAccount;
-import com.burapa.guildseedfinder.admin.common.AdminRequests;
-import com.burapa.guildseedfinder.admin.common.AdminFirestore;
-import com.burapa.guildseedfinder.admin.common.AdminAccess;
-import com.burapa.guildseedfinder.auth.Model.UserProfile;
-import com.burapa.guildseedfinder.auth.Model.UserRole;
-import com.burapa.guildseedfinder.auth.service.UserUniqueness;
-import com.burapa.guildseedfinder.common.error.ConflictException;
-import com.burapa.guildseedfinder.common.firebase.DocumentIds;
-import com.burapa.guildseedfinder.common.error.DataUnavailableException;
-import com.burapa.guildseedfinder.common.error.InvalidRequestException;
-import com.burapa.guildseedfinder.common.error.ResourceNotFoundException;
-import com.google.cloud.firestore.DocumentReference;
-import com.google.cloud.firestore.DocumentSnapshot;
-import com.google.cloud.firestore.QuerySnapshot;
-import com.google.cloud.firestore.FieldValue;
-import com.google.cloud.firestore.Firestore;
-import com.google.cloud.firestore.Transaction;
-import org.springframework.stereotype.Repository;
-
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+
+import org.springframework.stereotype.Repository;
+
+import com.burapa.guildseedfinder.admin.account.Model.PendingAccount;
+import com.burapa.guildseedfinder.admin.common.AdminFirestore;
+import com.burapa.guildseedfinder.admin.common.AdminRequests;
+import com.burapa.guildseedfinder.auth.Model.UserProfile;
+import com.burapa.guildseedfinder.auth.Model.UserRole;
+import com.burapa.guildseedfinder.auth.service.UserUniqueness;
+import com.burapa.guildseedfinder.common.error.ConflictException;
+import com.burapa.guildseedfinder.common.error.DataUnavailableException;
+import com.burapa.guildseedfinder.common.error.InvalidRequestException;
+import com.burapa.guildseedfinder.common.error.ResourceNotFoundException;
+import com.burapa.guildseedfinder.common.firebase.DocumentIds;
+import com.google.cloud.firestore.DocumentReference;
+import com.google.cloud.firestore.DocumentSnapshot;
+import com.google.cloud.firestore.FieldValue;
+import com.google.cloud.firestore.Firestore;
+import com.google.cloud.firestore.QuerySnapshot;
+import com.google.cloud.firestore.Transaction;
 
 @Repository
 public class AdminAccountDao {
