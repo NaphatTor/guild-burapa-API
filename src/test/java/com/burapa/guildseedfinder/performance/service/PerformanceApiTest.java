@@ -6,6 +6,9 @@ import com.burapa.guildseedfinder.performance.Model.CompetitionRound;
 import com.burapa.guildseedfinder.performance.Model.DonationRecord;
 import com.burapa.guildseedfinder.performance.Model.ScoreEntry;
 import com.burapa.guildseedfinder.performance.Model.ScoreKind;
+import com.burapa.guildseedfinder.performance.Model.ScoreChangeAction;
+import com.burapa.guildseedfinder.performance.Model.ScoreHistoryEntry;
+import com.burapa.guildseedfinder.performance.Model.ScoreValue;
 
 import com.burapa.guildseedfinder.auth.Model.UserProfile;
 import com.burapa.guildseedfinder.auth.service.UserProfileResolver;
@@ -87,7 +90,7 @@ class PerformanceApiTest {
             }
         }
         verify(dao, never()).createRound(any(), any());
-        verify(dao, never()).saveScores(anyInt(), any(), any());
+        verify(dao, never()).saveScores(anyInt(), any(), any(), any());
         verify(dao, never()).addDonation(any(), any(), any());
         verify(dao, never()).saveThreshold(anyInt(), any());
         verify(dao, never()).updateRoundDate(anyInt(), any(), any());
@@ -124,10 +127,36 @@ class PerformanceApiTest {
         when(dao.memberIsActive("left-1")).thenReturn(false);
         mvc.perform(get("/api/v1/performance/members/left-1/scores").header("Authorization", "Bearer member"))
                 .andExpect(status().isNotFound());
-        doThrow(new DataUnavailableException()).when(dao).saveScores(anyInt(), any(), any());
+        doThrow(new DataUnavailableException()).when(dao).saveScores(anyInt(), any(), any(), any());
         mvc.perform(put("/api/v1/admin/performance/rounds/7/scores").header("Authorization", "Bearer admin")
                         .contentType("application/json").content("{\"entries\":[{\"memberId\":\"m-1\",\"kind\":\"ABSENT\"}]}"))
                 .andExpect(status().isServiceUnavailable());
+    }
+
+    @Test
+    void standingsAreReadableByMembersAndHistoryOnlyByAdmins() throws Exception {
+        when(dao.scoresForRounds(List.of(7))).thenReturn(List.of(new ScoreEntry("m-1", 7, ScoreKind.SCORE, 0)));
+        when(dao.scoresForRounds(List.of(6))).thenReturn(List.of(new ScoreEntry("m-1", 6, ScoreKind.SCORE, 500)));
+        mvc.perform(get("/api/v1/performance/standings")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/performance/standings").header("Authorization", "Bearer member"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.roundNo").value(7))
+                .andExpect(jsonPath("$.previousRoundNo").value(6))
+                .andExpect(jsonPath("$.entries[0].rank").value(1)).andExpect(jsonPath("$.entries[0].score").value(0))
+                .andExpect(jsonPath("$.entries[0].scoreChange").value(-500));
+        mvc.perform(get("/api/v1/performance/standings?roundNo=abc").header("Authorization", "Bearer member"))
+                .andExpect(status().isBadRequest());
+
+        mvc.perform(get("/api/v1/admin/performance/rounds/7/history")).andExpect(status().isUnauthorized());
+        for (String token : new String[]{"member", "inactive"})
+            mvc.perform(get("/api/v1/admin/performance/rounds/7/history").header("Authorization", "Bearer " + token))
+                    .andExpect(status().isForbidden()).andExpect(jsonPath("$.error.code").value("ACCESS_DENIED"));
+        verify(dao, never()).scoreHistory(anyInt());
+        when(dao.scoreHistory(7)).thenReturn(List.of(new ScoreHistoryEntry("h1", 7, "m-1", "Player A", "admin", "admin1",
+                "2026-11-19T07:00:00Z", ScoreChangeAction.SCORE_CHANGE, new ScoreValue(ScoreKind.SCORE, 100), new ScoreValue(ScoreKind.SCORE, 0))));
+        mvc.perform(get("/api/v1/admin/performance/rounds/7/history").header("Authorization", "Bearer admin"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].action").value("SCORE_CHANGE"))
+                .andExpect(jsonPath("$[0].before.score").value(100)).andExpect(jsonPath("$[0].after.score").value(0))
+                .andExpect(jsonPath("$[0].actorName").value("admin1"));
     }
 
     private static List<MockHttpServletRequestBuilder> writes() {

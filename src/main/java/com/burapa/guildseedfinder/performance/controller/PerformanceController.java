@@ -4,6 +4,7 @@ import com.burapa.guildseedfinder.performance.Model.DonationHistory;
 import com.burapa.guildseedfinder.performance.Model.PerformanceOverview;
 import com.burapa.guildseedfinder.performance.Model.RoundScore;
 import com.burapa.guildseedfinder.performance.Model.RoundsInfo;
+import com.burapa.guildseedfinder.performance.Model.RoundStandings;
 import com.burapa.guildseedfinder.performance.service.PerformanceService;
 
 import org.springframework.web.bind.annotation.GetMapping;
@@ -32,6 +33,12 @@ public class PerformanceController {
     /** ดูรายการรอบทั้งหมดพร้อมคะแนนเกณฑ์ผ่าน */
     @GetMapping("/rounds")
     public RoundsInfo rounds() { return service.roundsInfo(); }
+
+    /** ตารางอันดับของรอบ (ไม่ส่ง roundNo = รอบล่าสุดที่มีผลบันทึก) คะแนนเท่ากันได้อันดับเดียวกัน */
+    @GetMapping("/standings")
+    public RoundStandings standings(@RequestParam(name = "roundNo", required = false) Integer roundNo) {
+        return service.standings(roundNo);
+    }
 
     /** ดูคะแนนทุกรอบของสมาชิกหนึ่งคน */
     @GetMapping("/members/{memberId}/scores")

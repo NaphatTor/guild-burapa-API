@@ -2,11 +2,13 @@ package com.burapa.guildseedfinder.admin.performance.controller;
 
 import com.burapa.guildseedfinder.performance.Model.CompetitionRound;
 import com.burapa.guildseedfinder.performance.Model.DonationRecord;
+import com.burapa.guildseedfinder.performance.Model.ScoreHistoryEntry;
 import com.burapa.guildseedfinder.performance.service.PerformanceService;
 
 import com.burapa.guildseedfinder.auth.Model.UserProfile;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -15,6 +17,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
 import java.util.Map;
 
 /** ADMIN tools: rounds, scores, cumulative donations and the pass threshold. */
@@ -45,6 +48,12 @@ public class PerformanceAdminController {
                                            Authentication authentication) {
         service.saveScores(actor(authentication), roundNo, body);
         return ResponseEntity.noContent().build();
+    }
+
+    /** ประวัติการแก้คะแนนของรอบ ใหม่สุดก่อน (ADMIN) */
+    @GetMapping("/rounds/{roundNo}/history")
+    public List<ScoreHistoryEntry> history(@PathVariable String roundNo, Authentication authentication) {
+        return service.scoreHistory(actor(authentication), roundNo);
     }
 
     /** เพิ่มยอดบริจาคสะสมของสมาชิก (ADMIN) ตอบ 201 พร้อมรายการที่บันทึก */

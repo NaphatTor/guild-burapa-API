@@ -6,6 +6,9 @@ import com.burapa.guildseedfinder.performance.Model.DonationRecord;
 import com.burapa.guildseedfinder.performance.Model.RoundScore;
 import com.burapa.guildseedfinder.performance.Model.ScoreEntry;
 import com.burapa.guildseedfinder.performance.Model.ScoreKind;
+import com.burapa.guildseedfinder.performance.Model.ScoreChangeAction;
+import com.burapa.guildseedfinder.performance.Model.ScoreHistoryEntry;
+import com.burapa.guildseedfinder.performance.Model.ScoreValue;
 
 import com.burapa.guildseedfinder.common.error.ConflictException;
 import com.burapa.guildseedfinder.common.error.InvalidRequestException;
@@ -123,5 +126,70 @@ class PerformanceEmulatorTest {
         assertEquals(1, history.updates().size(), "rerun rewrote the dated snapshot instead of adding one");
         assertEquals(new DonationRecord(100, "2026-10-25"), history.latest());
         assertEquals(List.of("Import Gone"), again.skippedDeparted);
+    }
+    @Test
+    void historyIsWrittenWithTheScoreAndRepeatsAreSkipped() throws Exception {
+        int round = freshRound();
+        dao.createRound(new CompetitionRound(round, "2026-11-01"), "fixture-admin");
+        String a = member(true), b = member(true), c = member(true);
+        // Several members at once (the paste path) record one entry each.
+        dao.saveScores(round, List.of(new PerformanceRequests.ScoreWrite(a, ScoreKind.SCORE, 0),
+                new PerformanceRequests.ScoreWrite(b, ScoreKind.SCORE, 700),
+                new PerformanceRequests.ScoreWrite(c, null, null)), "fixture-admin", "Fixture Admin");
+        List<ScoreHistoryEntry> first = dao.scoreHistory(round);
+        assertEquals(2, first.size(), "clearing a never-recorded member is not a change");
+        assertTrue(first.stream().allMatch(entry -> entry.action() == ScoreChangeAction.RECORD && entry.before() == null));
+        assertTrue(first.stream().allMatch(entry -> "Fixture Admin".equals(entry.actorName()) && entry.changedAt() != null));
+        assertEquals("Synthetic performance fixture", first.getFirst().memberName());
+
+        // Saving the same values again writes no history.
+        dao.saveScores(round, List.of(new PerformanceRequests.ScoreWrite(a, ScoreKind.SCORE, 0),
+                new PerformanceRequests.ScoreWrite(b, ScoreKind.SCORE, 700)), "fixture-admin", "Fixture Admin");
+        assertEquals(2, dao.scoreHistory(round).size());
+
+        dao.saveScores(round, List.of(new PerformanceRequests.ScoreWrite(a, ScoreKind.SCORE, 450)), "fixture-admin", "Fixture Admin");
+        dao.saveScores(round, List.of(new PerformanceRequests.ScoreWrite(a, ScoreKind.NO_SCORE, null),
+                new PerformanceRequests.ScoreWrite(b, null, null)), "fixture-admin", "Fixture Admin");
+        List<ScoreHistoryEntry> history = dao.scoreHistory(round);
+        assertEquals(5, history.size());
+        // Newest first: the last batch (status change + clear) comes before the score change.
+        assertEquals(List.of(ScoreChangeAction.CLEAR, ScoreChangeAction.STATUS_CHANGE, ScoreChangeAction.SCORE_CHANGE),
+                history.subList(0, 3).stream().map(ScoreHistoryEntry::action).toList());
+        ScoreHistoryEntry cleared = history.getFirst();
+        assertEquals(b, cleared.memberId());
+        assertEquals(new ScoreValue(ScoreKind.SCORE, 700), cleared.before());
+        assertNull(cleared.after());
+        ScoreHistoryEntry changed = history.get(2);
+        assertEquals(new ScoreValue(ScoreKind.SCORE, 0), changed.before());
+        assertEquals(new ScoreValue(ScoreKind.SCORE, 450), changed.after());
+        assertTrue(dao.scoresForMember(b).isEmpty(), "the clear really deleted the score");
+    }
+
+    @Test
+    void aRejectedBatchLeavesNeitherScoresNorHistory() throws Exception {
+        int round = freshRound();
+        dao.createRound(new CompetitionRound(round, "2026-11-01"), "fixture-admin");
+        String active = member(true), left = member(false);
+        assertThrows(InvalidRequestException.class, () -> dao.saveScores(round, List.of(
+                new PerformanceRequests.ScoreWrite(active, ScoreKind.SCORE, 500),
+                new PerformanceRequests.ScoreWrite(left, ScoreKind.SCORE, 500)), "fixture-admin", "Fixture Admin"));
+        assertTrue(dao.scoreHistory(round).isEmpty());
+        assertTrue(dao.scoresForMember(active).isEmpty());
+    }
+
+    @Test
+    void dataStoredBeforeHistoryExistedStillReadsAndEdits() throws Exception {
+        int round = freshRound();
+        dao.createRound(new CompetitionRound(round, "2026-11-01"), "fixture-admin");
+        String id = member(true);
+        // A score written the old way, with no history document.
+        db.collection("competitionScores").document(round + "_" + id).set(Map.of("roundNo", round, "memberId", id,
+                "kind", "SCORE", "score", 321)).get();
+        assertEquals(List.of(new ScoreEntry(id, round, ScoreKind.SCORE, 321)), dao.scoresForRounds(List.of(round)));
+        assertTrue(dao.scoreHistory(round).isEmpty());
+        dao.saveScores(round, List.of(new PerformanceRequests.ScoreWrite(id, ScoreKind.SCORE, 400)), "fixture-admin", "Fixture Admin");
+        List<ScoreHistoryEntry> history = dao.scoreHistory(round);
+        assertEquals(1, history.size());
+        assertEquals(new ScoreValue(ScoreKind.SCORE, 321), history.getFirst().before());
     }
 }

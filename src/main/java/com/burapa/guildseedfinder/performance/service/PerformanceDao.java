@@ -5,6 +5,10 @@ import com.burapa.guildseedfinder.performance.Model.DonationHistory;
 import com.burapa.guildseedfinder.performance.Model.DonationRecord;
 import com.burapa.guildseedfinder.performance.Model.ScoreEntry;
 import com.burapa.guildseedfinder.performance.Model.ScoreKind;
+import com.burapa.guildseedfinder.performance.Model.ScoreChangeAction;
+import com.burapa.guildseedfinder.performance.Model.ScoreHistoryEntry;
+import com.burapa.guildseedfinder.performance.Model.ScoreValue;
+import com.google.cloud.Timestamp;
 
 import com.burapa.guildseedfinder.common.error.ConflictException;
 import com.burapa.guildseedfinder.common.error.DataUnavailableException;
@@ -31,6 +35,8 @@ import com.google.cloud.firestore.QueryDocumentSnapshot;
  *   <li>{@code settings/performance}: passThreshold</li>
  *   <li>{@code competitionRounds/{roundNo}}: roundNo, date</li>
  *   <li>{@code competitionScores/{roundNo}_{memberId}}: roundNo, memberId, kind, score (absent document = not recorded)</li>
+ *   <li>{@code competitionScoreHistory/{autoId}}: one entry per real score change (roundNo, memberId, before/after,
+ *       actor, changedAt), written in the score transaction</li>
  *   <li>{@code donationTotals/{memberId}}: latest total and recordedOn; {@code .../updates/{autoId}}: every update</li>
  * </ul>
  */
@@ -42,6 +48,7 @@ public class PerformanceDao {
     static final String SCORES = "competitionScores";
     static final String DONATIONS = "donationTotals";
     static final String DONATION_UPDATES = "updates";
+    static final String HISTORY = "competitionScoreHistory";
     private static final int READ_SECONDS = 5;
     private static final int WRITE_SECONDS = 15;
     private static final int IN_QUERY_LIMIT = 30;
@@ -139,30 +146,81 @@ public class PerformanceDao {
         }), WRITE_SECONDS);
     }
 
-    /** All entries commit together or none do. Every member must exist and be active; the round must exist. */
+    /** เหมือน saveScores แบบมีชื่อผู้แก้ ใช้ uid เป็นชื่อ (สำหรับ importer ที่ไม่มีบัญชีผู้ใช้) */
     public void saveScores(int roundNo, List<PerformanceRequests.ScoreWrite> entries, String actorUid) {
+        saveScores(roundNo, entries, actorUid, actorUid);
+    }
+
+    /**
+     * All entries commit together or none do. Every member must exist and be active; the round must exist.
+     * Each real change also writes one {@code competitionScoreHistory} document in the same transaction, so a score and its
+     * history entry are never stored apart. An entry equal to what is stored (or clearing an unrecorded member) writes
+     * nothing at all, neither the score nor history.
+     */
+    public void saveScores(int roundNo, List<PerformanceRequests.ScoreWrite> entries, String actorUid, String actorName) {
         DocumentReference roundReference = firestore.collection(ROUNDS).document(Integer.toString(roundNo));
         PerformanceFirestore.await(firestore.runTransaction(transaction -> {
             if (!transaction.get(roundReference).get().exists()) throw new ResourceNotFoundException();
             DocumentReference[] members = entries.stream().map(entry -> member(entry.memberId())).toArray(DocumentReference[]::new);
+            HashMap<String, String> names = new HashMap<String, String>();
             for (DocumentSnapshot member : transaction.getAll(members).get()) {
                 if (!member.exists()) throw new ResourceNotFoundException();
                 if (!Boolean.TRUE.equals(member.get("active"))) throw new InvalidRequestException();
+                names.put(member.getId(), member.get("gameName") instanceof String name ? name : member.getId());
             }
+            DocumentReference[] scoreReferences = entries.stream().map(entry -> scoreReference(roundNo, entry.memberId()))
+                    .toArray(DocumentReference[]::new);
+            HashMap<String, DocumentSnapshot> stored = new HashMap<String, DocumentSnapshot>();
+            for (DocumentSnapshot document : transaction.getAll(scoreReferences).get()) stored.put(document.getId(), document);
+            int sequence = 0;
             for (PerformanceRequests.ScoreWrite entry : entries) {
-                DocumentReference reference = firestore.collection(SCORES).document(roundNo + "_" + entry.memberId());
-                if (entry.kind() == null) { transaction.delete(reference); continue; }
-                HashMap<String,Object> values = new HashMap<String, Object>();
-                values.put("roundNo", roundNo);
-                values.put("memberId", entry.memberId());
-                values.put("kind", entry.kind().name());
-                values.put("score", entry.score());
-                values.put("updatedAt", FieldValue.serverTimestamp());
-                values.put("updatedBy", actorUid);
-                transaction.set(reference, values);
+                DocumentReference reference = scoreReference(roundNo, entry.memberId());
+                DocumentSnapshot existing = stored.get(reference.getId());
+                ScoreValue before = existing != null && existing.exists() ? storedValue(existing) : null;
+                ScoreValue after = ScoreHistory.after(entry);
+                ScoreChangeAction action = ScoreHistory.action(before, after);
+                if (action == null) continue; // same value again: no score write, no history entry
+                if (entry.kind() == null) transaction.delete(reference);
+                else {
+                    HashMap<String,Object> values = new HashMap<String, Object>();
+                    values.put("roundNo", roundNo);
+                    values.put("memberId", entry.memberId());
+                    values.put("kind", entry.kind().name());
+                    values.put("score", entry.score());
+                    values.put("updatedAt", FieldValue.serverTimestamp());
+                    values.put("updatedBy", actorUid);
+                    transaction.set(reference, values);
+                }
+                HashMap<String,Object> history = new HashMap<String, Object>();
+                history.put("roundNo", roundNo);
+                history.put("memberId", entry.memberId());
+                history.put("memberName", names.getOrDefault(entry.memberId(), entry.memberId()));
+                history.put("actorUid", actorUid);
+                history.put("actorName", actorName == null || actorName.isBlank() ? actorUid : actorName);
+                history.put("action", action.name());
+                history.put("beforeKind", before == null || before.kind() == null ? null : before.kind().name());
+                history.put("beforeScore", before == null ? null : before.score());
+                history.put("afterKind", after == null ? null : after.kind().name());
+                history.put("afterScore", after == null ? null : after.score());
+                history.put("changedAt", FieldValue.serverTimestamp());
+                history.put("sequence", sequence++);
+                transaction.create(firestore.collection(HISTORY).document(), history);
             }
             return null;
         }), WRITE_SECONDS);
+    }
+
+    /** ประวัติการแก้คะแนนของรอบนั้น ใหม่สุดก่อน (เรียงในหน่วยความจำ เพื่อไม่ต้องใช้ composite index) */
+    public List<ScoreHistoryEntry> scoreHistory(int roundNo) {
+        List<QueryDocumentSnapshot> documents = PerformanceFirestore.await(
+                firestore.collection(HISTORY).whereEqualTo("roundNo", roundNo).get(), READ_SECONDS).getDocuments();
+        record Sortable(ScoreHistoryEntry entry, Timestamp at, long sequence) {}
+        return documents.stream().map(document -> new Sortable(history(document), document.getTimestamp("changedAt"),
+                        document.get("sequence") instanceof Number number ? number.longValue() : 0L))
+                .sorted(Comparator.comparing(Sortable::at, Comparator.nullsLast(Comparator.reverseOrder()))
+                        .thenComparing(Comparator.comparingLong(Sortable::sequence).reversed())
+                        .thenComparing(item -> item.entry().id()))
+                .map(Sortable::entry).toList();
     }
 
     /** Stores one cumulative snapshot in the history and moves "latest" only when the snapshot is not older. */
@@ -226,6 +284,10 @@ public class PerformanceDao {
 
     /** คืนอ้างอิงเอกสาร settings/performance */
     private DocumentReference settings() { return firestore.collection(SETTINGS).document(SETTINGS_DOC); }
+    /** คืนอ้างอิงเอกสารคะแนน {roundNo}_{memberId} */
+    private DocumentReference scoreReference(int roundNo, String memberId) {
+        return firestore.collection(SCORES).document(roundNo + "_" + memberId);
+    }
     /** คืนอ้างอิงเอกสารสมาชิกตาม memberId */
     private DocumentReference member(String memberId) { return firestore.collection("members").document(memberId); }
 
@@ -250,6 +312,48 @@ public class PerformanceDao {
         if (kind == ScoreKind.SCORE) score = wholeNumber(rawScore, 0, PerformanceRequests.MAX_SCORE);
         else if (rawScore != null) throw new DataUnavailableException();
         return new ScoreEntry(memberId, roundNo, kind, score);
+    }
+
+    /**
+     * ค่าที่เก็บอยู่ก่อนแก้ ถ้าเอกสารเดิมอ่านไม่ได้ (ข้อมูลเก่าเสีย) ยังให้แก้ทับได้ และบันทึกค่าก่อนเป็น kind ว่าง (ไม่ทราบ)
+     */
+    private static ScoreValue storedValue(DocumentSnapshot document) {
+        try {
+            ScoreEntry entry = score(document);
+            return new ScoreValue(entry.kind(), entry.score());
+        } catch (DataUnavailableException exception) {
+            return new ScoreValue(null, null);
+        }
+    }
+
+    /** แปลงเอกสารประวัติเป็น ScoreHistoryEntry ถ้าข้อมูลผิดรูปแบบโยน DATA_UNAVAILABLE */
+    static ScoreHistoryEntry history(DocumentSnapshot document) {
+        int roundNo = wholeNumber(document.get("roundNo"), 1, PerformanceRequests.MAX_ROUND_NO);
+        if (!(document.get("memberId") instanceof String memberId) || !(document.get("actorUid") instanceof String actorUid)
+                || !(document.get("action") instanceof String actionText))
+            throw new DataUnavailableException();
+        ScoreChangeAction action;
+        try { action = ScoreChangeAction.valueOf(actionText); }
+        catch (IllegalArgumentException exception) { throw new DataUnavailableException(); }
+        String memberName = document.get("memberName") instanceof String name ? name : memberId;
+        String actorName = document.get("actorName") instanceof String name ? name : actorUid;
+        Timestamp changedAt = document.getTimestamp("changedAt");
+        return new ScoreHistoryEntry(document.getId(), roundNo, memberId, memberName, actorUid, actorName,
+                changedAt == null ? null : changedAt.toDate().toInstant().toString(), action,
+                historyValue(document.get("beforeKind"), document.get("beforeScore"), action != ScoreChangeAction.RECORD),
+                historyValue(document.get("afterKind"), document.get("afterScore"), action != ScoreChangeAction.CLEAR));
+    }
+
+    /** ค่าก่อน/หลังในประวัติ: present=false คือ "ยังไม่บันทึก" (null), kind อ่านไม่ได้ = ไม่ทราบ */
+    private static ScoreValue historyValue(Object kindValue, Object scoreValue, boolean present) {
+        if (!present) return null;
+        ScoreKind kind = null;
+        if (kindValue instanceof String text) {
+            try { kind = ScoreKind.valueOf(text); }
+            catch (IllegalArgumentException exception) { throw new DataUnavailableException(); }
+        }
+        Integer score = kind == ScoreKind.SCORE ? wholeNumber(scoreValue, 0, PerformanceRequests.MAX_SCORE) : null;
+        return new ScoreValue(kind, score);
     }
 
     /** แปลงเอกสาร Firestore เป็น DonationRecord ถ้าข้อมูลผิดรูปแบบโยน DATA_UNAVAILABLE */

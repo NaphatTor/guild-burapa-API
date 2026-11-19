@@ -8,6 +8,9 @@ import com.burapa.guildseedfinder.performance.Model.PerformanceOverview;
 import com.burapa.guildseedfinder.performance.Model.RoundScore;
 import com.burapa.guildseedfinder.performance.Model.RoundsInfo;
 import com.burapa.guildseedfinder.performance.Model.ScoreEntry;
+import com.burapa.guildseedfinder.performance.Model.RoundStandings;
+import com.burapa.guildseedfinder.performance.Model.ScoreHistoryEntry;
+import com.burapa.guildseedfinder.common.error.InvalidRequestException;
 
 import com.burapa.guildseedfinder.admin.common.AdminAccess;
 import com.burapa.guildseedfinder.auth.Model.UserProfile;
@@ -100,6 +103,55 @@ public class PerformanceService {
         });
     }
 
+    /**
+     * League table of one round (default: the newest round with any entry among active members; the newest round when
+     * nothing is recorded yet). Ranks and movement follow {@link Standings}; 404 when there are no rounds or the round is missing.
+     */
+    public RoundStandings standings(Integer roundNo) {
+        if (roundNo != null && (roundNo < 1 || roundNo > PerformanceRequests.MAX_ROUND_NO)) throw new InvalidRequestException();
+        return caches.get(ReadCaches.Key.PERFORMANCE, "standings:" + (roundNo == null ? "latest" : roundNo),
+                () -> loadStandings(roundNo));
+    }
+
+    /** อ่านข้อมูลที่ใช้จัดอันดับจาก Firestore (เรียกเมื่อ cache ไม่มีหรือหมดอายุ) */
+    private RoundStandings loadStandings(Integer roundNo) {
+        List<CompetitionRound> rounds = performance.rounds();
+        if (rounds.isEmpty()) throw new ResourceNotFoundException();
+        List<MemberSummary> active = members.listActive();
+        Set<String> activeIds = active.stream().map(MemberSummary::memberId).collect(Collectors.toSet());
+        int index = -1;
+        List<ScoreEntry> current = null;
+        if (roundNo != null) {
+            for (int i = 0; i < rounds.size(); i++) if (rounds.get(i).roundNo() == roundNo) index = i;
+            if (index < 0) throw new ResourceNotFoundException();
+        } else {
+            // Newest round that has any entry for an active member; usually the first or second query.
+            for (int i = rounds.size() - 1; i >= 0 && index < 0; i--) {
+                List<ScoreEntry> scores = performance.scoresForRounds(List.of(rounds.get(i).roundNo()));
+                if (scores.stream().anyMatch(entry -> activeIds.contains(entry.memberId()))) { index = i; current = scores; }
+            }
+            if (index < 0) { index = rounds.size() - 1; current = List.of(); }
+        }
+        CompetitionRound round = rounds.get(index);
+        CompetitionRound previous = index > 0 ? rounds.get(index - 1) : null;
+        List<ScoreEntry> previousScores = List.of();
+        if (current == null) {
+            List<Integer> wanted = previous == null ? List.of(round.roundNo()) : List.of(previous.roundNo(), round.roundNo());
+            List<ScoreEntry> both = performance.scoresForRounds(wanted);
+            current = both.stream().filter(entry -> entry.roundNo() == round.roundNo()).toList();
+            previousScores = previous == null ? List.of() : both.stream().filter(entry -> entry.roundNo() == previous.roundNo()).toList();
+        } else if (previous != null) {
+            previousScores = performance.scoresForRounds(List.of(previous.roundNo()));
+        }
+        return Standings.compute(round, previous, performance.threshold(), active, current, previousScores);
+    }
+
+    /** ประวัติการแก้คะแนนของรอบ (ADMIN เท่านั้น ตรวจซ้ำแม้ path จะถูกกันด้วย security แล้ว) ใหม่สุดก่อน */
+    public List<ScoreHistoryEntry> scoreHistory(UserProfile actor, String roundNoPath) {
+        AdminAccess.require(actor);
+        return performance.scoreHistory(PerformanceRequests.roundNo(roundNoPath));
+    }
+
     /** สร้างรอบใหม่ ตรวจว่าเป็น ADMIN และตรวจข้อมูลที่ส่งมาก่อนบันทึก */
     public CompetitionRound createRound(UserProfile actor, Map<String, Object> body) {
         AdminAccess.require(actor);
@@ -129,7 +181,7 @@ public class PerformanceService {
         int roundNo = PerformanceRequests.roundNo(roundNoPath);
         List<PerformanceRequests.ScoreWrite> entries = PerformanceRequests.scores(body);
         try {
-            performance.saveScores(roundNo, entries, actor.uid());
+            performance.saveScores(roundNo, entries, actor.uid(), actor.username());
         } finally {
             caches.performanceChanged();
         }
