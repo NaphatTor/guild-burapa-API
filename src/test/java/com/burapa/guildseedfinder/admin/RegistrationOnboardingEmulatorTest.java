@@ -3,7 +3,7 @@ package com.burapa.guildseedfinder.admin;
 import com.burapa.guildseedfinder.auth.Model.UserProfile;
 import com.burapa.guildseedfinder.auth.Model.UserRole;
 import com.burapa.guildseedfinder.common.error.ConflictException;
-import com.burapa.guildseedfinder.registration.service.RegistrationService;
+import com.burapa.guildseedfinder.registration.service.MembershipRegistrationService;
 import com.google.auth.oauth2.AccessToken;
 import com.google.auth.oauth2.GoogleCredentials;
 import com.google.cloud.firestore.Firestore;
@@ -34,7 +34,7 @@ class RegistrationOnboardingEmulatorTest {
     static Firestore db;
     static FirebaseApp app;
     static FirebaseAuth auth;
-    static RegistrationService service;
+    static MembershipRegistrationService service;
     static final Gson JSON = new Gson();
     static final UserProfile ADMIN = new UserProfile("onboarding-admin", "admin", UserRole.ADMIN, null, true);
 
@@ -45,7 +45,7 @@ class RegistrationOnboardingEmulatorTest {
         app = FirebaseApp.initializeApp(FirebaseOptions.builder().setProjectId("burapa-ed6dd")
                 .setCredentials(GoogleCredentials.create(new AccessToken("emulator-only", null))).build(), "onboarding-tests");
         auth = FirebaseAuth.getInstance(app);
-        service = new RegistrationService(db, auth);
+        service = new MembershipRegistrationService(db, auth);
     }
 
     @AfterAll static void close() throws Exception {

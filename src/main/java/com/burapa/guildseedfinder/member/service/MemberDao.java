@@ -3,7 +3,7 @@ package com.burapa.guildseedfinder.member.service;
 import com.burapa.guildseedfinder.member.Model.MemberSummary;
 
 import com.burapa.guildseedfinder.common.error.DataUnavailableException;
-import com.burapa.guildseedfinder.common.firebase.FirestoreCalls;
+import com.burapa.guildseedfinder.common.firebase.FirestoreOperationSupport;
 import com.google.cloud.firestore.DocumentSnapshot;
 import com.google.cloud.firestore.Firestore;
 import org.springframework.stereotype.Repository;
@@ -28,7 +28,7 @@ public class MemberDao {
      * @return รายการข้อมูลสรุปของสมาชิก
      */
     public List<MemberSummary> listActive() {
-        return FirestoreCalls.await(firestore.collection("members").whereEqualTo("active", true).get(), 5)
+        return FirestoreOperationSupport.await(firestore.collection("members").whereEqualTo("active", true).get(), 5)
                 .getDocuments().stream().map(MemberDao::map).toList();
     }
 

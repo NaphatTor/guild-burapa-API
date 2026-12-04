@@ -1,10 +1,10 @@
 package com.burapa.guildseedfinder.member.controller;
 
 import com.burapa.guildseedfinder.member.Model.MemberSummary;
-import com.burapa.guildseedfinder.member.Model.SaveSeedsRequest;
-import com.burapa.guildseedfinder.member.Model.SeedInventory;
+import com.burapa.guildseedfinder.member.Model.SaveMemberFlowerInventoryRequest;
+import com.burapa.guildseedfinder.member.Model.MemberFlowerInventory;
 import com.burapa.guildseedfinder.member.service.MemberService;
-import com.burapa.guildseedfinder.member.service.SeedService;
+import com.burapa.guildseedfinder.member.service.MemberFlowerInventoryService;
 
 import com.burapa.guildseedfinder.auth.Model.UserProfile;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -21,15 +21,15 @@ import org.springframework.security.core.Authentication;
 @RequestMapping("/api/v1/members")
 public class MemberController {
     private final MemberService members;
-    private final SeedService seeds;
+    private final MemberFlowerInventoryService seeds;
 
     /**
-     * สร้าง controller โดยรับ MemberService และ SeedService เข้ามาใช้
+     * สร้าง controller โดยรับ MemberService และ MemberFlowerInventoryService เข้ามาใช้
      *
      * @param members ตัวช่วย MemberService ที่เมธอดนี้เรียกใช้
-     * @param seeds ตัวช่วย SeedService ที่เมธอดนี้เรียกใช้
+     * @param seeds ตัวช่วย MemberFlowerInventoryService ที่เมธอดนี้เรียกใช้
      */
-    public MemberController(MemberService members, SeedService seeds) { this.members = members; this.seeds = seeds; }
+    public MemberController(MemberService members, MemberFlowerInventoryService seeds) { this.members = members; this.seeds = seeds; }
 
     /**
      * ดึงรายชื่อสมาชิกที่ active
@@ -46,7 +46,7 @@ public class MemberController {
      * @return รายการดอกไม้ของสมาชิกพร้อมเลขเวอร์ชัน
      */
     @GetMapping("/{memberId}/seeds")
-    public SeedInventory seeds(@PathVariable String memberId) { return seeds.load(memberId); }
+    public MemberFlowerInventory seeds(@PathVariable String memberId) { return seeds.load(memberId); }
 
     /**
      * บันทึกรายการเมล็ดพันธุ์ของสมาชิก โดยใช้ผู้ใช้ที่ล็อกอินอยู่ตรวจสิทธิ์
@@ -57,7 +57,7 @@ public class MemberController {
      * @return รายการดอกไม้ของสมาชิกพร้อมเลขเวอร์ชัน
      */
     @PutMapping("/{memberId}/seeds")
-    public SeedInventory saveSeeds(@PathVariable String memberId, @RequestBody SaveSeedsRequest request,
+    public MemberFlowerInventory saveSeeds(@PathVariable String memberId, @RequestBody SaveMemberFlowerInventoryRequest request,
                                    Authentication authentication) {
         return seeds.save(memberId, request, (UserProfile) authentication.getPrincipal());
     }

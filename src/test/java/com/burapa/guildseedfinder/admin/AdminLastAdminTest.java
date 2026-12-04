@@ -1,6 +1,6 @@
 package com.burapa.guildseedfinder.admin;
 
-import com.burapa.guildseedfinder.admin.common.AdminRequests;
+import com.burapa.guildseedfinder.admin.common.AdminRequestValidator;
 
 import com.burapa.guildseedfinder.admin.account.service.*;
 import com.burapa.guildseedfinder.admin.account.Model.PendingAccount;
@@ -98,12 +98,12 @@ class AdminLastAdminTest {
     }
 
     /**
-     * เรียก AdminRequests.accountPatch แล้วส่งผลกลับให้ผู้เรียก
+     * เรียก AdminRequestValidator.accountPatch แล้วส่งผลกลับให้ผู้เรียก
      *
      * @param body ค่า body ชนิด {@code Map<String, Object>} ที่เมธอดรับมา
-     * @return ค่าชนิด AdminRequests.AccountPatch
+     * @return ค่าชนิด AdminRequestValidator.AccountPatch
      */
-    private static AdminRequests.AccountPatch patch(Map<String, Object> body) { return AdminRequests.accountPatch(body); }
+    private static AdminRequestValidator.AccountPatch patch(Map<String, Object> body) { return AdminRequestValidator.accountPatch(body); }
 
     /** ทดสอบกรณี lastActiveAdminCannotBeDeactivatedOrDemoted */
     @Test

@@ -1,7 +1,7 @@
 package com.burapa.guildseedfinder.admin;
 
 import com.burapa.guildseedfinder.admin.account.service.AdminAccountDao;
-import com.burapa.guildseedfinder.admin.common.AdminRequests;
+import com.burapa.guildseedfinder.admin.common.AdminRequestValidator;
 import com.burapa.guildseedfinder.auth.Model.UserRole;
 import com.burapa.guildseedfinder.common.error.ConflictException;
 import com.google.api.core.ApiFutures;
@@ -73,7 +73,7 @@ class AdminMemberUniquenessTest {
     @Test void creatingAnAccountForAMemberAnotherAccountHoldsIsAConflict() {
         QueryDocumentSnapshot existingHolder = holder("someone-else", "m1");
         when(allUsers.getDocuments()).thenReturn(List.of(existingHolder));
-        AdminRequests.AccountCreate request = new AdminRequests.AccountCreate("newbie", "secret1", UserRole.MEMBER, "m1");
+        AdminRequestValidator.AccountCreate request = new AdminRequestValidator.AccountCreate("newbie", "secret1", UserRole.MEMBER, "m1");
         assertThrows(ConflictException.class, () -> dao.reserve(request));
         verify(tx, never()).create(any(), anyMap());
     }
@@ -82,7 +82,7 @@ class AdminMemberUniquenessTest {
     @Test void creatingAnAccountForAFreeMemberStillWorks() {
         QueryDocumentSnapshot existingHolder = holder("someone-else", "m2");
         when(allUsers.getDocuments()).thenReturn(List.of(existingHolder));
-        AdminRequests.AccountCreate request = new AdminRequests.AccountCreate("newbie", "secret1", UserRole.MEMBER, "m1");
+        AdminRequestValidator.AccountCreate request = new AdminRequestValidator.AccountCreate("newbie", "secret1", UserRole.MEMBER, "m1");
         assertEquals("newbie", dao.reserve(request).username());
     }
 
@@ -90,7 +90,7 @@ class AdminMemberUniquenessTest {
     @Test void remappingAnAccountToAHeldMemberIsAConflict() {
         QueryDocumentSnapshot existingHolder = holder("someone-else", "m1");
         when(holders.getDocuments()).thenReturn(List.of(existingHolder));
-        AdminRequests.AccountPatch patch = AdminRequests.accountPatch(Map.of("memberId", "m1"));
+        AdminRequestValidator.AccountPatch patch = AdminRequestValidator.accountPatch(Map.of("memberId", "m1"));
         assertThrows(ConflictException.class, () -> dao.patch("worker-1", patch));
         verify(tx, never()).update(any(DocumentReference.class), anyMap());
     }
@@ -98,7 +98,7 @@ class AdminMemberUniquenessTest {
     /** ทดสอบกรณี remappingToAFreeMemberWorks */
     @Test void remappingToAFreeMemberWorks() {
         when(holders.getDocuments()).thenReturn(List.of());
-        AdminRequests.AccountPatch patch = AdminRequests.accountPatch(Map.of("memberId", "m1"));
+        AdminRequestValidator.AccountPatch patch = AdminRequestValidator.accountPatch(Map.of("memberId", "m1"));
         assertEquals("m1", dao.patch("worker-1", patch).memberId());
     }
 }

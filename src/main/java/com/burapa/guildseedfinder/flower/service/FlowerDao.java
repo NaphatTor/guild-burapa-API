@@ -4,7 +4,7 @@ import com.burapa.guildseedfinder.flower.Model.FlowerSummary;
 
 import com.burapa.guildseedfinder.common.error.ConflictException;
 import com.burapa.guildseedfinder.common.error.DataUnavailableException;
-import com.burapa.guildseedfinder.common.firebase.FirestoreCalls;
+import com.burapa.guildseedfinder.common.firebase.FirestoreOperationSupport;
 import com.google.cloud.firestore.DocumentReference;
 import com.google.cloud.firestore.DocumentSnapshot;
 import com.google.cloud.firestore.FieldValue;
@@ -32,7 +32,7 @@ public class FlowerDao {
      * @return รายการข้อมูลสรุปดอกไม้
      */
     public List<FlowerSummary> listActive() {
-        return FirestoreCalls.await(firestore.collection("flowers").whereEqualTo("active", true).get(), 5)
+        return FirestoreOperationSupport.await(firestore.collection("flowers").whereEqualTo("active", true).get(), 5)
                 .getDocuments().stream().map(document -> map(document, true)).toList();
     }
 
@@ -42,7 +42,7 @@ public class FlowerDao {
      * @return รายการข้อมูลสรุปดอกไม้
      */
     public List<FlowerSummary> listAll() {
-        return FirestoreCalls.await(firestore.collection("flowers").get(), 5)
+        return FirestoreOperationSupport.await(firestore.collection("flowers").get(), 5)
                 .getDocuments().stream().map(document -> map(document, false)).toList();
     }
 
@@ -57,7 +57,7 @@ public class FlowerDao {
      */
     public FlowerSummary create(String name, String normalizedName, String flowerId, String createdByUid) {
         DocumentReference reference = firestore.collection("flowers").document(flowerId);
-        return FirestoreCalls.await(firestore.runTransaction(transaction -> {
+        return FirestoreOperationSupport.await(firestore.runTransaction(transaction -> {
             DocumentSnapshot existing = transaction.get(reference).get();
             if (existing.exists()) throw new ConflictException();
             transaction.create(reference, Map.of(
@@ -78,7 +78,7 @@ public class FlowerDao {
      */
     public Optional<FlowerSummary> reactivateInactive(String name, String normalizedName, String flowerId) {
         DocumentReference reference = firestore.collection("flowers").document(flowerId);
-        return Optional.ofNullable(FirestoreCalls.await(firestore.runTransaction(transaction -> {
+        return Optional.ofNullable(FirestoreOperationSupport.await(firestore.runTransaction(transaction -> {
             DocumentSnapshot existing = transaction.get(reference).get();
             if (!existing.exists() || !Boolean.FALSE.equals(existing.getBoolean("active"))) return null;
             transaction.update(reference, Map.of("active", true, "name", name, "updatedAt", FieldValue.serverTimestamp()));

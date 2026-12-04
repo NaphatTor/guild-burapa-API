@@ -68,7 +68,7 @@ Round columns become rounds only when they have a date or a value; dates such as
 
 ## Tests (2026-10-29)
 
-- `mvn test`: 143 run, 0 failures, 9 skipped (other opt-in Emulator suites). `PerformanceEmulatorTest` (4) ran against the local Emulator with `RUN_PERFORMANCE_EMULATOR_TEST=true`.
+- `mvn test`: 143 run, 0 failures, 9 skipped (other opt-in Emulator suites). `GuildLeaguePerformanceEmulatorTest` (4) ran against the local Emulator with `RUN_PERFORMANCE_EMULATOR_TEST=true`.
 - `clean verify` and the import wrapper were not run: the local API JAR was locked by a running process.
 - UI: `npm test` 97 passed, `ng build` passed; browser check at 390, 820 and 1280 px against the Emulator.
 

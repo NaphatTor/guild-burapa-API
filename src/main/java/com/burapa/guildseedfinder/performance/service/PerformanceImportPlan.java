@@ -31,7 +31,7 @@ public final class PerformanceImportPlan {
     }
 
     public final Map<Integer, CompetitionRound> rounds = new TreeMap<>();
-    public final Map<Integer, List<PerformanceRequests.ScoreWrite>> scores = new TreeMap<>();
+    public final Map<Integer, List<LeaguePerformanceRequestValidator.ScoreWrite>> scores = new TreeMap<>();
     public final Map<String, List<DonationRecord>> donations = new LinkedHashMap<>();
     public final List<String> importedNames = new ArrayList<>();
     public final List<String> skippedDeparted = new ArrayList<>();
@@ -110,7 +110,7 @@ public final class PerformanceImportPlan {
                 return;
             }
             try {
-                PerformanceRequests.date(date);
+                LeaguePerformanceRequestValidator.date(date);
             } catch (InvalidRequestException exception) {
                 plan.error("INVALID_DONATION_DATE", header);
             }
@@ -120,7 +120,7 @@ public final class PerformanceImportPlan {
             if (id == null)
                 return;
             try {
-                PerformanceRequests.memberId(id);
+                LeaguePerformanceRequestValidator.memberId(id);
             } catch (InvalidRequestException exception) {
                 plan.error("INVALID_MEMBER_ID", name);
             }
@@ -188,9 +188,9 @@ public final class PerformanceImportPlan {
                     hasValue = true;
             if (rawDate.isEmpty() && !hasValue)
                 continue;
-            // ฝั่งอ่าน (PerformanceDao.round) รับเลขรอบ 1 ถึง MAX_ROUND_NO เท่านั้น
+            // ฝั่งอ่าน (GuildLeaguePerformanceFirestoreDao.round) รับเลขรอบ 1 ถึง MAX_ROUND_NO เท่านั้น
             // เขียนเกินช่วงแล้ว endpoint จะตอบ 503 ทั้งชุด
-            if (roundNo < 1 || roundNo > PerformanceRequests.MAX_ROUND_NO) {
+            if (roundNo < 1 || roundNo > LeaguePerformanceRequestValidator.MAX_ROUND_NO) {
                 error("ROUND_NO_OUT_OF_RANGE", "รอบ " + roundNo);
                 continue;
             }
@@ -227,7 +227,7 @@ public final class PerformanceImportPlan {
                 if (!rounds.containsKey(entry.getValue()))
                     continue;
                 String cell = entry.getKey() < row.size() ? normalize(row.get(entry.getKey())) : "";
-                PerformanceRequests.ScoreWrite write = scoreCell(memberId, cell);
+                LeaguePerformanceRequestValidator.ScoreWrite write = scoreCell(memberId, cell);
                 if (write == INVALID)
                     error("SCORE_CELL_UNREADABLE", name + " รอบ " + entry.getValue());
                 else if (write != null)
@@ -347,13 +347,13 @@ public final class PerformanceImportPlan {
             String cell = entry.getKey() < row.size() ? normalize(row.get(entry.getKey())).replace(",", "") : "";
             if (cell.isEmpty() || cell.equals("-"))
                 continue;
-            if (!cell.matches("\\d{1,13}") || Long.parseLong(cell) > PerformanceRequests.MAX_DONATION) {
+            if (!cell.matches("\\d{1,13}") || Long.parseLong(cell) > LeaguePerformanceRequestValidator.MAX_DONATION) {
                 error("DONATION_CELL_UNREADABLE", name);
                 continue;
             }
             String date;
             try {
-                date = PerformanceRequests.date(entry.getValue());
+                date = LeaguePerformanceRequestValidator.date(entry.getValue());
             } catch (InvalidRequestException exception) {
                 continue;
             }
@@ -368,26 +368,26 @@ public final class PerformanceImportPlan {
         }
     }
 
-    private static final PerformanceRequests.ScoreWrite INVALID = new PerformanceRequests.ScoreWrite("", null, null);
+    private static final LeaguePerformanceRequestValidator.ScoreWrite INVALID = new LeaguePerformanceRequestValidator.ScoreWrite("", null, null);
 
     /**
      * แปลงช่องคะแนนเป็น ScoreWrite (ว่าง=null, ขีด=ABSENT, ไม่มีคะแนน=NO_SCORE,
      * ตัวเลข=SCORE, อื่นๆ=INVALID)
      * @param memberId รหัสสมาชิก
      * @param cell ค่า cell ชนิด String ที่เมธอดรับมา
-     * @return ค่าชนิด PerformanceRequests.ScoreWrite
+     * @return ค่าชนิด LeaguePerformanceRequestValidator.ScoreWrite
      */
-    static PerformanceRequests.ScoreWrite scoreCell(String memberId, String cell) {
+    static LeaguePerformanceRequestValidator.ScoreWrite scoreCell(String memberId, String cell) {
         if (cell.isEmpty())
             return null; // not recorded
         if (cell.equals("-") || cell.equals("–"))
-            return new PerformanceRequests.ScoreWrite(memberId, ScoreKind.ABSENT, null);
+            return new LeaguePerformanceRequestValidator.ScoreWrite(memberId, ScoreKind.ABSENT, null);
         if (cell.equals("ไม่มีคะแนน"))
-            return new PerformanceRequests.ScoreWrite(memberId, ScoreKind.NO_SCORE, null);
+            return new LeaguePerformanceRequestValidator.ScoreWrite(memberId, ScoreKind.NO_SCORE, null);
         String digits = cell.replace(",", "");
-        if (!digits.matches("\\d{1,8}") || Integer.parseInt(digits) > PerformanceRequests.MAX_SCORE)
+        if (!digits.matches("\\d{1,8}") || Integer.parseInt(digits) > LeaguePerformanceRequestValidator.MAX_SCORE)
             return INVALID;
-        return new PerformanceRequests.ScoreWrite(memberId, ScoreKind.SCORE, Integer.parseInt(digits));
+        return new LeaguePerformanceRequestValidator.ScoreWrite(memberId, ScoreKind.SCORE, Integer.parseInt(digits));
     }
 
     /**
@@ -398,7 +398,7 @@ public final class PerformanceImportPlan {
      */
     static String sheetDate(String value) {
         try {
-            return PerformanceRequests.date(value);
+            return LeaguePerformanceRequestValidator.date(value);
         } catch (InvalidRequestException ignored) {
         }
         Matcher matcher = THAI_DATE.matcher(value);
@@ -411,7 +411,7 @@ public final class PerformanceImportPlan {
         int buddhist = year < 100 ? 2500 + year : year;
         String iso = String.format("%04d-%02d-%02d", buddhist - 543, month, Integer.parseInt(matcher.group(1)));
         try {
-            return PerformanceRequests.date(iso);
+            return LeaguePerformanceRequestValidator.date(iso);
         } catch (InvalidRequestException exception) {
             return null;
         }

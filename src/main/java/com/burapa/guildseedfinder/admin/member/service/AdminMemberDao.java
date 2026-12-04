@@ -1,8 +1,8 @@
 package com.burapa.guildseedfinder.admin.member.service;
 
-import com.burapa.guildseedfinder.admin.common.AdminRequests;
-import com.burapa.guildseedfinder.admin.common.AdminFirestore;
-import com.burapa.guildseedfinder.admin.common.AdminAccess;
+import com.burapa.guildseedfinder.admin.common.AdminRequestValidator;
+import com.burapa.guildseedfinder.admin.common.AdminFirestoreOperations;
+import com.burapa.guildseedfinder.admin.common.AdminPermissionCheck;
 import com.burapa.guildseedfinder.common.error.DataUnavailableException;
 import com.burapa.guildseedfinder.common.error.ResourceNotFoundException;
 import com.burapa.guildseedfinder.member.Model.MemberSummary;
@@ -30,10 +30,10 @@ public class AdminMemberDao {
     /**
      * สร้างเอกสารสมาชิกใหม่ด้วย id แบบสุ่ม โดยตั้ง seedVersion เป็น 0
      *
-     * @param request ค่า request ชนิด AdminRequests.MemberCreate ที่เมธอดรับมา
+     * @param request ค่า request ชนิด AdminRequestValidator.MemberCreate ที่เมธอดรับมา
      * @return ข้อมูลสรุปของสมาชิก
      */
-    public MemberSummary create(AdminRequests.MemberCreate request) {
+    public MemberSummary create(AdminRequestValidator.MemberCreate request) {
         String memberId = UUID.randomUUID().toString();
         HashMap<String,Object> values = new HashMap<String, Object>();
         values.put("gameName", request.gameName());
@@ -42,7 +42,7 @@ public class AdminMemberDao {
         values.put("seedVersion", 0L);
         values.put("createdAt", FieldValue.serverTimestamp());
         values.put("updatedAt", FieldValue.serverTimestamp());
-        AdminFirestore.await(firestore.collection("members").document(memberId).create(values));
+        AdminFirestoreOperations.await(firestore.collection("members").document(memberId).create(values));
         return new MemberSummary(memberId, request.gameName(), request.nickname(), request.active(), 0);
     }
 
@@ -50,12 +50,12 @@ public class AdminMemberDao {
      * แก้ชื่อเกม ชื่อเล่น และสถานะ active ของสมาชิกใน transaction โดยไม่แตะ seedVersion
      *
      * @param memberId รหัสสมาชิก
-     * @param request ค่า request ชนิด AdminRequests.MemberPatch ที่เมธอดรับมา
+     * @param request ค่า request ชนิด AdminRequestValidator.MemberPatch ที่เมธอดรับมา
      * @return ข้อมูลสรุปของสมาชิก
      */
-    public MemberSummary patch(String memberId, AdminRequests.MemberPatch request) {
+    public MemberSummary patch(String memberId, AdminRequestValidator.MemberPatch request) {
         DocumentReference reference = firestore.collection("members").document(memberId);
-        return AdminFirestore.await(firestore.runTransaction(transaction -> {
+        return AdminFirestoreOperations.await(firestore.runTransaction(transaction -> {
             DocumentSnapshot document = transaction.get(reference).get();
             MemberSummary current = summary(document);
             String gameName = request.gameName() == null ? current.gameName() : request.gameName();

@@ -8,16 +8,16 @@ import java.util.UUID;
 import org.springframework.stereotype.Repository;
 
 import com.burapa.guildseedfinder.admin.account.Model.PendingAccount;
-import com.burapa.guildseedfinder.admin.common.AdminFirestore;
-import com.burapa.guildseedfinder.admin.common.AdminRequests;
+import com.burapa.guildseedfinder.admin.common.AdminFirestoreOperations;
+import com.burapa.guildseedfinder.admin.common.AdminRequestValidator;
 import com.burapa.guildseedfinder.auth.Model.UserProfile;
 import com.burapa.guildseedfinder.auth.Model.UserRole;
-import com.burapa.guildseedfinder.auth.service.UserUniqueness;
+import com.burapa.guildseedfinder.auth.service.UsernameAndMemberUniqueness;
 import com.burapa.guildseedfinder.common.error.ConflictException;
 import com.burapa.guildseedfinder.common.error.DataUnavailableException;
 import com.burapa.guildseedfinder.common.error.InvalidRequestException;
 import com.burapa.guildseedfinder.common.error.ResourceNotFoundException;
-import com.burapa.guildseedfinder.common.firebase.DocumentIds;
+import com.burapa.guildseedfinder.common.firebase.FirestoreDocumentIdValidator;
 import com.google.cloud.firestore.DocumentReference;
 import com.google.cloud.firestore.DocumentSnapshot;
 import com.google.cloud.firestore.FieldValue;
@@ -39,13 +39,13 @@ public class AdminAccountDao {
     /**
      * จองชื่อผู้ใช้ใน usernames (PROVISIONING) ด้วย transaction ถ้าชื่อซ้ำโยน Conflict
      *
-     * @param request ค่า request ชนิด AdminRequests.AccountCreate ที่เมธอดรับมา
+     * @param request ค่า request ชนิด AdminRequestValidator.AccountCreate ที่เมธอดรับมา
      * @return ข้อมูลบัญชีที่กำลังสร้าง
      */
-    public PendingAccount reserve(AdminRequests.AccountCreate request) {
+    public PendingAccount reserve(AdminRequestValidator.AccountCreate request) {
         DocumentReference index = firestore.collection("usernames").document(request.username());
         String proposedUid = UUID.randomUUID().toString();
-        return AdminFirestore.await(firestore.runTransaction(transaction -> {
+        return AdminFirestoreOperations.await(firestore.runTransaction(transaction -> {
             DocumentSnapshot reservation = transaction.get(index).get();
             requireMember(transaction, request.memberId());
             if (reservation.exists()) {
@@ -58,7 +58,7 @@ public class AdminAccountDao {
                 return new PendingAccount(uid, request.username(), request.role(), request.memberId());
             }
             // Covers manually provisioned profiles that predate the username index, and a member another account already holds.
-            UserUniqueness.requireUnclaimed(transaction, firestore, request.username(), request.memberId(), null);
+            UsernameAndMemberUniqueness.requireUnclaimed(transaction, firestore, request.username(), request.memberId(), null);
             PendingAccount pending = new PendingAccount(proposedUid, request.username(), request.role(), request.memberId());
             Map<String, Object> values = metadata(pending);
             values.put("state", "PROVISIONING");
@@ -76,7 +76,7 @@ public class AdminAccountDao {
      */
     public void prepare(PendingAccount pending) {
         DocumentReference user = firestore.collection("users").document(pending.uid());
-        AdminFirestore.await(firestore.runTransaction(transaction -> {
+        AdminFirestoreOperations.await(firestore.runTransaction(transaction -> {
             String state = requireReservation(transaction, pending);
             DocumentSnapshot existing = transaction.get(user).get();
             requireMember(transaction, pending.memberId());
@@ -107,7 +107,7 @@ public class AdminAccountDao {
     public UserProfile activate(PendingAccount pending) {
         DocumentReference user = firestore.collection("users").document(pending.uid());
         DocumentReference index = firestore.collection("usernames").document(pending.username());
-        return AdminFirestore.await(firestore.runTransaction(transaction -> {
+        return AdminFirestoreOperations.await(firestore.runTransaction(transaction -> {
             String state = requireReservation(transaction, pending);
             DocumentSnapshot existing = transaction.get(user).get();
             requireMember(transaction, pending.memberId());
@@ -128,7 +128,7 @@ public class AdminAccountDao {
      * @return โปรไฟล์บัญชี
      */
     public UserProfile get(String uid) {
-        DocumentSnapshot document = AdminFirestore.await(firestore.collection("users").document(uid).get());
+        DocumentSnapshot document = AdminFirestoreOperations.await(firestore.collection("users").document(uid).get());
         return managedProfile(document);
     }
 
@@ -136,19 +136,19 @@ public class AdminAccountDao {
      * แก้ role, memberId, active ของบัญชีใน transaction และกัน ADMIN active คนสุดท้ายถูกลดสิทธิ์
      *
      * @param uid รหัสบัญชีผู้ใช้ใน Firebase
-     * @param patch ค่า patch ชนิด AdminRequests.AccountPatch ที่เมธอดรับมา
+     * @param patch ค่า patch ชนิด AdminRequestValidator.AccountPatch ที่เมธอดรับมา
      * @return โปรไฟล์บัญชี
      */
-    public UserProfile patch(String uid, AdminRequests.AccountPatch patch) {
+    public UserProfile patch(String uid, AdminRequestValidator.AccountPatch patch) {
         DocumentReference reference = firestore.collection("users").document(uid);
-        return AdminFirestore.await(firestore.runTransaction(transaction -> {
+        return AdminFirestoreOperations.await(firestore.runTransaction(transaction -> {
             DocumentSnapshot document = transaction.get(reference).get();
             UserProfile current = managedProfile(document);
-            UserProfile desired = AdminRequests.merge(current, patch);
+            UserProfile desired = AdminRequestValidator.merge(current, patch);
             requireMember(transaction, desired.memberId());
             // A member may be held by one account only, however the mapping is written.
             if (!Objects.equals(current.memberId(), desired.memberId()))
-                UserUniqueness.requireMemberUnclaimed(transaction, firestore, desired.memberId(), uid);
+                UsernameAndMemberUniqueness.requireMemberUnclaimed(transaction, firestore, desired.memberId(), uid);
             // The last active ADMIN cannot be demoted or deactivated (self included): no API path could restore access.
             if (isActiveAdmin(current) && !isActiveAdmin(desired)) requireAnotherActiveAdmin(transaction, uid);
             Map<String, Object> values = new HashMap<>();
@@ -261,7 +261,7 @@ public class AdminAccountDao {
     private static UserProfile profile(DocumentSnapshot document) {
         Map<String, Object> data = document.getData();
         if (data == null || !document.getId().equals(data.get("uid"))
-                || !(data.get("username") instanceof String username) || !DocumentIds.isStoredUsername(username)
+                || !(data.get("username") instanceof String username) || !FirestoreDocumentIdValidator.isStoredUsername(username)
                 || !(data.get("role") instanceof String roleName)
                 || !(data.get("active") instanceof Boolean active)) throw new DataUnavailableException();
         UserRole role;

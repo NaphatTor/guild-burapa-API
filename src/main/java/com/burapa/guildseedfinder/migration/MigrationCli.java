@@ -86,7 +86,7 @@ public final class MigrationCli {
      */
     private static JsonObject read(Path path) throws Exception {
         if (Files.size(path) > 10_000_000) throw new IllegalArgumentException("INPUT_TOO_LARGE");
-        JsonElement value = StrictJson.parse(Files.readString(path));
+        JsonElement value = StrictMigrationJsonParser.parse(Files.readString(path));
         if (!value.isJsonObject()) throw new IllegalArgumentException("EXPECTED_OBJECT");
         return value.getAsJsonObject();
     }

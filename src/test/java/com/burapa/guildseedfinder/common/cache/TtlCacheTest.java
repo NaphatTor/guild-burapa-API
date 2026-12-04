@@ -144,11 +144,11 @@ class TtlCacheTest {
     /** ทดสอบกรณี eachChangeClearsOnlyTheListsItAffects */
     @Test
     void eachChangeClearsOnlyTheListsItAffects() {
-        ReadCaches caches = new ReadCaches(Duration.ofMinutes(5), clock);
-        AtomicInteger[] counts = new AtomicInteger[ReadCaches.Key.values().length];
+        ApiReadCaches caches = new ApiReadCaches(Duration.ofMinutes(5), clock);
+        AtomicInteger[] counts = new AtomicInteger[ApiReadCaches.Key.values().length];
         for (int i = 0; i < counts.length; i++) counts[i] = new AtomicInteger();
         Runnable readAll = () -> {
-            for (ReadCaches.Key key : ReadCaches.Key.values())
+            for (ApiReadCaches.Key key : ApiReadCaches.Key.values())
                 caches.get(key, () -> counts[key.ordinal()].incrementAndGet());
         };
         // Order of counts: FLOWERS, MEMBERS, INVENTORY, PERFORMANCE
@@ -166,29 +166,29 @@ class TtlCacheTest {
     /** ทดสอบกรณี partsOfOneKeyAreCachedSeparatelyAndClearedTogether */
     @Test
     void partsOfOneKeyAreCachedSeparatelyAndClearedTogether() {
-        ReadCaches caches = new ReadCaches(Duration.ofMinutes(5), clock);
+        ApiReadCaches caches = new ApiReadCaches(Duration.ofMinutes(5), clock);
         AtomicInteger loads = new AtomicInteger();
-        caches.get(ReadCaches.Key.PERFORMANCE, "a", loads::incrementAndGet);
-        caches.get(ReadCaches.Key.PERFORMANCE, "a", loads::incrementAndGet);
-        caches.get(ReadCaches.Key.PERFORMANCE, "b", loads::incrementAndGet);
+        caches.get(ApiReadCaches.Key.PERFORMANCE, "a", loads::incrementAndGet);
+        caches.get(ApiReadCaches.Key.PERFORMANCE, "a", loads::incrementAndGet);
+        caches.get(ApiReadCaches.Key.PERFORMANCE, "b", loads::incrementAndGet);
         assertEquals(2, loads.get());
         caches.performanceChanged();
-        caches.get(ReadCaches.Key.PERFORMANCE, "a", loads::incrementAndGet);
-        caches.get(ReadCaches.Key.PERFORMANCE, "b", loads::incrementAndGet);
+        caches.get(ApiReadCaches.Key.PERFORMANCE, "a", loads::incrementAndGet);
+        caches.get(ApiReadCaches.Key.PERFORMANCE, "b", loads::incrementAndGet);
         assertEquals(4, loads.get());
     }
 
     /** ทดสอบกรณี tooManyPartsResetTheKeyInsteadOfGrowingWithoutLimit */
     @Test
     void tooManyPartsResetTheKeyInsteadOfGrowingWithoutLimit() {
-        ReadCaches caches = new ReadCaches(Duration.ofMinutes(5), clock);
+        ApiReadCaches caches = new ApiReadCaches(Duration.ofMinutes(5), clock);
         AtomicInteger loads = new AtomicInteger();
-        for (int i = 0; i < ReadCaches.MAX_PARTS; i++) caches.get(ReadCaches.Key.PERFORMANCE, i, loads::incrementAndGet);
-        caches.get(ReadCaches.Key.PERFORMANCE, 0, loads::incrementAndGet);
-        assertEquals(ReadCaches.MAX_PARTS, loads.get()); // still cached below the limit
-        caches.get(ReadCaches.Key.PERFORMANCE, "one-more", loads::incrementAndGet);
-        caches.get(ReadCaches.Key.PERFORMANCE, 0, loads::incrementAndGet);
-        assertEquals(ReadCaches.MAX_PARTS + 2, loads.get()); // the reset dropped part 0
+        for (int i = 0; i < ApiReadCaches.MAX_PARTS; i++) caches.get(ApiReadCaches.Key.PERFORMANCE, i, loads::incrementAndGet);
+        caches.get(ApiReadCaches.Key.PERFORMANCE, 0, loads::incrementAndGet);
+        assertEquals(ApiReadCaches.MAX_PARTS, loads.get()); // still cached below the limit
+        caches.get(ApiReadCaches.Key.PERFORMANCE, "one-more", loads::incrementAndGet);
+        caches.get(ApiReadCaches.Key.PERFORMANCE, 0, loads::incrementAndGet);
+        assertEquals(ApiReadCaches.MAX_PARTS + 2, loads.get()); // the reset dropped part 0
     }
 
     /**

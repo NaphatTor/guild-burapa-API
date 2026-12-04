@@ -3,7 +3,7 @@ package com.burapa.guildseedfinder.migration;
 import com.google.cloud.firestore.*;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
-import com.burapa.guildseedfinder.inventory.service.InventorySummary;
+import com.burapa.guildseedfinder.inventory.service.GuildFlowerInventoryFirestoreSummary;
 import com.google.api.core.ApiFuture;
 
 /** Emulator-only additive importer. No deletion, Auth operation, user provisioning or metadata overwrite. */
@@ -158,7 +158,7 @@ public final class MigrationStore {
                 }
                 for (String id : missing) tx.create(reference.collection("seeds").document(id), Map.of("flowerId", id, "createdAt", FieldValue.serverTimestamp()));
                 if (!missing.isEmpty()) tx.update(reference, Map.of("seedVersion", version + 1, "updatedAt", FieldValue.serverTimestamp()));
-                if (!missing.isEmpty()) InventorySummary.markStale(tx, db); // ให้สรุปคลังถูกสร้างใหม่ในการอ่านครั้งถัดไป
+                if (!missing.isEmpty()) GuildFlowerInventoryFirestoreSummary.markStale(tx, db); // ให้สรุปคลังถูกสร้างใหม่ในการอ่านครั้งถัดไป
                 return missing.size();
             }));
             seedCreated += added; seedUnchanged += plan.seeds.get(member.gameName()).size() - added;

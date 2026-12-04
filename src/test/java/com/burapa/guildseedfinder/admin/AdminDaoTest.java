@@ -1,6 +1,6 @@
 package com.burapa.guildseedfinder.admin;
 
-import com.burapa.guildseedfinder.admin.common.AdminRequests;
+import com.burapa.guildseedfinder.admin.common.AdminRequestValidator;
 
 import com.burapa.guildseedfinder.admin.account.service.*;
 import com.burapa.guildseedfinder.admin.account.Model.PendingAccount;
@@ -60,7 +60,7 @@ class AdminDaoTest {
     /** ทดสอบกรณี reservationUsesCanonicalKeyAndContainsNoPassword */
     @Test
     void reservationUsesCanonicalKeyAndContainsNoPassword() {
-        AdminRequests.AccountCreate request = new AdminRequests.AccountCreate("member1", "test123", UserRole.MEMBER, "member-1");
+        AdminRequestValidator.AccountCreate request = new AdminRequestValidator.AccountCreate("member1", "test123", UserRole.MEMBER, "member-1");
         PendingAccount pending = new AdminAccountDao(db).reserve(request);
         assertEquals("member1", pending.username()); assertNotNull(pending.uid());
         verify(tx).create(eq(indexRef), argThat((Map<String, Object> values) ->
@@ -73,7 +73,7 @@ class AdminDaoTest {
     void reservationRejectsLegacyUsernameCaseVariantAndMissingMember() {
         QueryDocumentSnapshot legacy = mock(QueryDocumentSnapshot.class); when(legacy.getString("username")).thenReturn(" Member1 ");
         when(userQuery.getDocuments()).thenReturn(List.of(legacy));
-        AdminRequests.AccountCreate request = new AdminRequests.AccountCreate("member1", "test123", UserRole.MEMBER, "member-1");
+        AdminRequestValidator.AccountCreate request = new AdminRequestValidator.AccountCreate("member1", "test123", UserRole.MEMBER, "member-1");
         assertThrows(ConflictException.class, () -> new AdminAccountDao(db).reserve(request));
         verify(tx, never()).create(any(), anyMap());
         when(member.exists()).thenReturn(false);
@@ -86,7 +86,7 @@ class AdminDaoTest {
         when(index.exists()).thenReturn(true); when(index.getString("uid")).thenReturn("same-uid");
         when(index.getString("username")).thenReturn("member1"); when(index.getString("role")).thenReturn("MEMBER");
         when(index.getString("memberId")).thenReturn("member-1"); when(index.getString("state")).thenReturn("PROVISIONING");
-        AdminRequests.AccountCreate request = new AdminRequests.AccountCreate("member1", "test123", UserRole.MEMBER, "member-1");
+        AdminRequestValidator.AccountCreate request = new AdminRequestValidator.AccountCreate("member1", "test123", UserRole.MEMBER, "member-1");
         assertEquals("same-uid", new AdminAccountDao(db).reserve(request).uid());
         when(index.getString("state")).thenReturn("ACTIVE");
         assertThrows(ConflictException.class, () -> new AdminAccountDao(db).reserve(request));
@@ -111,7 +111,7 @@ class AdminDaoTest {
         HashMap<String,Object> data = new HashMap<String, Object>(Map.of("gameName", "Player", "nickname", "Old", "active", true, "seedVersion", 7L));
         when(member.getData()).thenReturn(data);
         HashMap<String,Object> patch = new HashMap<String, Object>(); patch.put("nickname", null); patch.put("active", false);
-        MemberSummary result = new AdminMemberDao(db).patch("member-1", AdminRequests.memberPatch(patch));
+        MemberSummary result = new AdminMemberDao(db).patch("member-1", AdminRequestValidator.memberPatch(patch));
         assertEquals(7, result.seedVersion()); assertFalse(result.active()); assertNull(result.nickname());
         verify(tx).update(eq(memberRef), argThat((Map<String, Object> values) -> !values.containsKey("seedVersion")
                 && values.containsKey("nickname") && values.get("nickname") == null && Boolean.FALSE.equals(values.get("active"))));

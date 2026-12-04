@@ -36,7 +36,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
-import com.burapa.guildseedfinder.common.cache.ReadCaches;
+import com.burapa.guildseedfinder.common.cache.ApiReadCaches;
 
 @SpringBootTest(classes = AdminApiTest.TestApplication.class)
 @AutoConfigureMockMvc
@@ -162,11 +162,11 @@ class AdminApiTest {
          */
         @Bean AdminMemberDao members() { return mock(AdminMemberDao.class); }
         /**
-         * เรียก ReadCaches.disabled แล้วส่งผลกลับให้ผู้เรียก
+         * เรียก ApiReadCaches.disabled แล้วส่งผลกลับให้ผู้เรียก
          *
-         * @return ค่าชนิด ReadCaches
+         * @return ค่าชนิด ApiReadCaches
          */
-        @Bean ReadCaches caches() { return ReadCaches.disabled(); }
+        @Bean ApiReadCaches caches() { return ApiReadCaches.disabled(); }
         /**
          * เรียก mock แล้วส่งผลกลับให้ผู้เรียก
          *

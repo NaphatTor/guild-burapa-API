@@ -3,7 +3,7 @@ package com.burapa.guildseedfinder.flower.service;
 import com.burapa.guildseedfinder.flower.Model.FlowerName;
 import com.burapa.guildseedfinder.flower.Model.FlowerSummary;
 
-import com.burapa.guildseedfinder.common.cache.ReadCaches;
+import com.burapa.guildseedfinder.common.cache.ApiReadCaches;
 import com.burapa.guildseedfinder.common.error.InvalidRequestException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -15,23 +15,23 @@ import java.util.Optional;
 @Service
 public class FlowerService {
     private final FlowerDao flowers;
-    private final ReadCaches caches;
+    private final ApiReadCaches caches;
 
     /**
      * สร้าง service โดยรับ FlowerDao เข้ามาใช้
      *
      * @param flowers ตัวช่วย FlowerDao ที่เมธอดนี้เรียกใช้
      */
-    public FlowerService(FlowerDao flowers) { this(flowers, ReadCaches.disabled()); }
+    public FlowerService(FlowerDao flowers) { this(flowers, ApiReadCaches.disabled()); }
 
     /**
-     * ตัวที่ Spring ใช้: รายการดอกไม้ถูกจำไว้ใน ReadCaches และล้างเมื่อเพิ่มหรือเปิดใช้ดอกไม้
+     * ตัวที่ Spring ใช้: รายการดอกไม้ถูกจำไว้ใน ApiReadCaches และล้างเมื่อเพิ่มหรือเปิดใช้ดอกไม้
      *
      * @param flowers ตัวช่วย FlowerDao ที่เมธอดนี้เรียกใช้
-     * @param caches ตัวช่วย ReadCaches ที่เมธอดนี้เรียกใช้
+     * @param caches ตัวช่วย ApiReadCaches ที่เมธอดนี้เรียกใช้
      */
     @Autowired
-    public FlowerService(FlowerDao flowers, ReadCaches caches) { this.flowers = flowers; this.caches = caches; }
+    public FlowerService(FlowerDao flowers, ApiReadCaches caches) { this.flowers = flowers; this.caches = caches; }
 
     /**
      * ดึงดอกไม้ที่ active เรียงตามชื่อแล้วตาม flowerId
@@ -39,7 +39,7 @@ public class FlowerService {
      * @return รายการข้อมูลสรุปดอกไม้
      */
     public List<FlowerSummary> listActive() {
-        return caches.get(ReadCaches.Key.FLOWERS, () -> flowers.listActive().stream()
+        return caches.get(ApiReadCaches.Key.FLOWERS, () -> flowers.listActive().stream()
                 .sorted(Comparator.comparing(FlowerSummary::name).thenComparing(FlowerSummary::flowerId))
                 .toList());
     }
@@ -50,7 +50,7 @@ public class FlowerService {
      * @return รายการข้อมูลสรุปดอกไม้
      */
     public List<FlowerSummary> listAll() {
-        return caches.get(ReadCaches.Key.FLOWERS, "all", () -> flowers.listAll().stream()
+        return caches.get(ApiReadCaches.Key.FLOWERS, "all", () -> flowers.listAll().stream()
                 .sorted(Comparator.comparing(FlowerSummary::name).thenComparing(FlowerSummary::flowerId))
                 .toList());
     }

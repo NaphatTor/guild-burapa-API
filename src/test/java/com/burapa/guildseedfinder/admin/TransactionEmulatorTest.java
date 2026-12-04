@@ -1,17 +1,17 @@
 package com.burapa.guildseedfinder.admin;
 
-import com.burapa.guildseedfinder.admin.common.AdminRequests;
+import com.burapa.guildseedfinder.admin.common.AdminRequestValidator;
 
 import com.burapa.guildseedfinder.flower.controller.FlowerController;
 import com.burapa.guildseedfinder.flower.Model.FlowerName;
 import com.burapa.guildseedfinder.flower.service.FlowerDao;
 import com.burapa.guildseedfinder.flower.service.FlowerService;
 import com.burapa.guildseedfinder.member.controller.MemberController;
-import com.burapa.guildseedfinder.member.Model.SeedInventory;
+import com.burapa.guildseedfinder.member.Model.MemberFlowerInventory;
 import com.burapa.guildseedfinder.member.service.MemberDao;
 import com.burapa.guildseedfinder.member.service.MemberService;
-import com.burapa.guildseedfinder.member.service.SeedDao;
-import com.burapa.guildseedfinder.member.service.SeedService;
+import com.burapa.guildseedfinder.member.service.MemberFlowerInventoryFirestoreDao;
+import com.burapa.guildseedfinder.member.service.MemberFlowerInventoryService;
 
 import com.burapa.guildseedfinder.admin.account.service.*;
 import com.burapa.guildseedfinder.admin.account.Model.PendingAccount;
@@ -103,7 +103,7 @@ class TransactionEmulatorTest {
      */
     static MockMvc http() {
         return MockMvcBuilders.standaloneSetup(
-                new MemberController(new MemberService(new MemberDao(db)), new SeedService(new SeedDao(db))),
+                new MemberController(new MemberService(new MemberDao(db)), new MemberFlowerInventoryService(new MemberFlowerInventoryFirestoreDao(db))),
                 new FlowerController(new FlowerService(new FlowerDao(db))))
                 .setControllerAdvice(new ApiExceptionHandler(new ApiErrorWriter())).build();
     }
@@ -150,7 +150,7 @@ class TransactionEmulatorTest {
             MvcResult rejected = results.stream().filter(r -> r.getResponse().getStatus() == 409).findFirst().orElseThrow();
             assertTrue(rejected.getResponse().getContentAsString().contains("\"code\":\"CONFLICT\""));
             String winner = results.getFirst().getResponse().getStatus() == 200 ? a : b;
-            SeedInventory stored = new SeedDao(db).load(member);
+            MemberFlowerInventory stored = new MemberFlowerInventoryFirestoreDao(db).load(member);
             assertEquals(1, stored.seedVersion()); assertEquals(List.of(winner), stored.flowerIds());
         }
     }
@@ -170,18 +170,18 @@ class TransactionEmulatorTest {
     }
     /** ทดสอบกรณี unchangedReadDoesNotExcludeLateCommitAndOldVersionCannotOverwriteIt */
     @Test void unchangedReadDoesNotExcludeLateCommitAndOldVersionCannotOverwriteIt() throws Exception {
-        String member = member(); SeedDao dao = new SeedDao(db); FlowerService flowers = new FlowerService(new FlowerDao(db));
+        String member = member(); MemberFlowerInventoryFirestoreDao dao = new MemberFlowerInventoryFirestoreDao(db); FlowerService flowers = new FlowerService(new FlowerDao(db));
         String a = flowers.create(unique(), ADMIN.uid()).flowerId(), b = flowers.create(unique(), ADMIN.uid()).flowerId();
         try (ExecutorService pool = Executors.newSingleThreadExecutor()) {
             CountDownLatch release = new CountDownLatch(1);
             // Simulate a disconnected client while its original server work is still queued.
             // The write itself is the real DAO/Firestore transaction, never a mocked future/transaction.
-            Future<SeedInventory> late = pool.submit(() -> { assertTrue(release.await(10, TimeUnit.SECONDS)); return dao.save(member, 0, List.of(a)); });
-            SeedInventory beforeCommit = dao.load(member);
+            Future<MemberFlowerInventory> late = pool.submit(() -> { assertTrue(release.await(10, TimeUnit.SECONDS)); return dao.save(member, 0, List.of(a)); });
+            MemberFlowerInventory beforeCommit = dao.load(member);
             assertEquals(0, beforeCommit.seedVersion()); assertEquals(List.of(), beforeCommit.flowerIds());
             release.countDown();
             assertEquals(1, late.get(30, TimeUnit.SECONDS).seedVersion());
-            SeedInventory readback = dao.load(member); assertEquals(1, readback.seedVersion()); assertEquals(List.of(a), readback.flowerIds());
+            MemberFlowerInventory readback = dao.load(member); assertEquals(1, readback.seedVersion()); assertEquals(List.of(a), readback.flowerIds());
             assertThrows(ConflictException.class, () -> dao.save(member, 0, List.of(b)));
             assertEquals(List.of(a), dao.load(member).flowerIds());
             dao.save(member, 1, List.of(b));
@@ -239,7 +239,7 @@ class TransactionEmulatorTest {
      * @return ข้อความ
      */
     static String demote(AdminAccountDao dao, String uid) {
-        try { dao.patch(uid, AdminRequests.accountPatch(Map.of("active", false))); return "OK"; }
+        try { dao.patch(uid, AdminRequestValidator.accountPatch(Map.of("active", false))); return "OK"; }
         catch (ConflictException conflict) { return "CONFLICT"; }
     }
     /**
@@ -287,9 +287,9 @@ class TransactionEmulatorTest {
                     try { return Boolean.TRUE.equals(db.collection("users").document(id).get().get(10, TimeUnit.SECONDS).getBoolean("active")); }
                     catch (Exception exception) { throw new IllegalStateException(exception); }
                 }).findFirst().orElseThrow();
-                assertThrows(ConflictException.class, () -> dao.patch(survivor, AdminRequests.accountPatch(Map.of("active", false))));
+                assertThrows(ConflictException.class, () -> dao.patch(survivor, AdminRequestValidator.accountPatch(Map.of("active", false))));
                 assertThrows(ConflictException.class, () -> dao.patch(survivor,
-                        AdminRequests.accountPatch(Map.of("role", "MEMBER", "memberId", member()))));
+                        AdminRequestValidator.accountPatch(Map.of("role", "MEMBER", "memberId", member()))));
             } finally {
                 // Direct fixture cleanup keeps later cases independent; it deliberately bypasses the guard under test.
                 for (String id : List.of(a, b)) db.collection("users").document(id).update("active", false).get(10, TimeUnit.SECONDS);
@@ -309,7 +309,7 @@ class TransactionEmulatorTest {
         String password = Base64.getUrlEncoder().withoutPadding().encodeToString(random);
         Map<String,Object> body = Map.<String, Object>of("username", username, "temporaryPassword", password, "role", "MEMBER", "memberId", member);
         AdminAccountDao dao = new AdminAccountDao(db); FirebaseAccountClient client = new FirebaseAccountClient(auth);
-        PendingAccount pending = dao.reserve(AdminRequests.accountCreate(body));
+        PendingAccount pending = dao.reserve(AdminRequestValidator.accountCreate(body));
         if (pause.ordinal() >= Pause.AUTH_CREATED.ordinal()) client.ensureUser(pending, password);
         if (pause.ordinal() >= Pause.PROFILE_PREPARED.ordinal()) dao.prepare(pending);
         if (pause.ordinal() >= Pause.AUTH_ENABLED.ordinal()) client.enable(pending.uid());

@@ -13,11 +13,11 @@ import com.burapa.guildseedfinder.flower.Model.FlowerSummary;
 import com.burapa.guildseedfinder.member.controller.MemberController;
 import com.burapa.guildseedfinder.member.service.MemberService;
 import com.burapa.guildseedfinder.member.Model.MemberSummary;
-import com.burapa.guildseedfinder.member.service.SeedDao;
-import com.burapa.guildseedfinder.member.Model.SeedInventory;
-import com.burapa.guildseedfinder.member.service.SeedService;
+import com.burapa.guildseedfinder.member.service.MemberFlowerInventoryFirestoreDao;
+import com.burapa.guildseedfinder.member.Model.MemberFlowerInventory;
+import com.burapa.guildseedfinder.member.service.MemberFlowerInventoryService;
 import com.burapa.guildseedfinder.common.error.ConflictException;
-import com.burapa.guildseedfinder.common.web.FirestoreProbe;
+import com.burapa.guildseedfinder.common.web.FirestoreReadinessProbe;
 import com.burapa.guildseedfinder.common.web.HealthController;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -276,14 +276,14 @@ class SecurityFoundationTest {
          */
         @Bean TestFlowerService flowers() { return new TestFlowerService(); }
         /**
-         * เตรียม ค่าชนิด SeedService ให้ Spring นำไปใช้งาน
+         * เตรียม ค่าชนิด MemberFlowerInventoryService ให้ Spring นำไปใช้งาน
          *
-         * @return ค่าชนิด SeedService
+         * @return ค่าชนิด MemberFlowerInventoryService
          */
-        @Bean SeedService seeds() { return new SeedService(new TestSeedDao()); }
+        @Bean MemberFlowerInventoryService seeds() { return new MemberFlowerInventoryService(new TestSeedDao()); }
     }
 
-    static class TestProbe extends FirestoreProbe {
+    static class TestProbe extends FirestoreReadinessProbe {
         boolean ready = true;
         /** สร้าง TestProbe และเตรียมค่าที่คลาสนี้ใช้ */
         TestProbe() { super(null); }
@@ -337,7 +337,7 @@ class SecurityFoundationTest {
         }
     }
 
-    static class TestSeedDao extends SeedDao {
+    static class TestSeedDao extends MemberFlowerInventoryFirestoreDao {
         /** สร้าง TestSeedDao และเตรียมค่าที่คลาสนี้ใช้ */
         TestSeedDao() { super(null); }
         /**
@@ -346,8 +346,8 @@ class SecurityFoundationTest {
          * @param memberId รหัสสมาชิก
          * @return รายการดอกไม้ของสมาชิกพร้อมเลขเวอร์ชัน
          */
-        @Override public SeedInventory load(String memberId) {
-            return new SeedInventory(memberId, 3, List.of("flower-1"));
+        @Override public MemberFlowerInventory load(String memberId) {
+            return new MemberFlowerInventory(memberId, 3, List.of("flower-1"));
         }
         /**
          * ส่งผลจาก save กลับให้ส่วนที่เรียกใช้
@@ -357,9 +357,9 @@ class SecurityFoundationTest {
          * @param flowerIds รายการรหัสดอกไม้
          * @return รายการดอกไม้ของสมาชิกพร้อมเลขเวอร์ชัน
          */
-        @Override public SeedInventory save(String memberId, long expectedVersion, List<String> flowerIds) {
+        @Override public MemberFlowerInventory save(String memberId, long expectedVersion, List<String> flowerIds) {
             if (expectedVersion != 3) throw new ConflictException();
-            return new SeedInventory(memberId, 4, flowerIds);
+            return new MemberFlowerInventory(memberId, 4, flowerIds);
         }
     }
 

@@ -7,14 +7,14 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class FirestoreUserProfileResolver implements UserProfileResolver {
-    private final UserDao users;
+    private final UserProfileFirestoreDao users;
 
     /**
-     * รับ UserDao สำหรับค้นโปรไฟล์
+     * รับ UserProfileFirestoreDao สำหรับค้นโปรไฟล์
      *
-     * @param users ตัวช่วย UserDao ที่เมธอดนี้เรียกใช้
+     * @param users ตัวช่วย UserProfileFirestoreDao ที่เมธอดนี้เรียกใช้
      */
-    public FirestoreUserProfileResolver(UserDao users) { this.users = users; }
+    public FirestoreUserProfileResolver(UserProfileFirestoreDao users) { this.users = users; }
 
     /**
      * หาโปรไฟล์ตาม uid ถ้าไม่พบหรือไม่ active โยน AccessDeniedException

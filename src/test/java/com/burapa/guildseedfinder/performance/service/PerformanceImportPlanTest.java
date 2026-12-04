@@ -69,11 +69,11 @@ class PerformanceImportPlanTest {
         // Round 4 has neither a date nor any value, so it is not created.
         assertEquals(List.of(new CompetitionRound(1, "2026-09-20"), new CompetitionRound(2, "2026-09-27"), new CompetitionRound(3, "2026-10-04")),
                 List.copyOf(plan.rounds.values()));
-        assertEquals(List.of(new PerformanceRequests.ScoreWrite("alpha-id", ScoreKind.SCORE, 1098),
-                new PerformanceRequests.ScoreWrite("beta-id", ScoreKind.ABSENT, null)), plan.scores.get(1));
-        assertEquals(new PerformanceRequests.ScoreWrite("alpha-id", ScoreKind.SCORE, 0), plan.scores.get(2).getFirst());
-        assertEquals(List.of(new PerformanceRequests.ScoreWrite("alpha-id", ScoreKind.NO_SCORE, null),
-                new PerformanceRequests.ScoreWrite("beta-id", ScoreKind.SCORE, 229)), plan.scores.get(3));
+        assertEquals(List.of(new LeaguePerformanceRequestValidator.ScoreWrite("alpha-id", ScoreKind.SCORE, 1098),
+                new LeaguePerformanceRequestValidator.ScoreWrite("beta-id", ScoreKind.ABSENT, null)), plan.scores.get(1));
+        assertEquals(new LeaguePerformanceRequestValidator.ScoreWrite("alpha-id", ScoreKind.SCORE, 0), plan.scores.get(2).getFirst());
+        assertEquals(List.of(new LeaguePerformanceRequestValidator.ScoreWrite("alpha-id", ScoreKind.NO_SCORE, null),
+                new LeaguePerformanceRequestValidator.ScoreWrite("beta-id", ScoreKind.SCORE, 229)), plan.scores.get(3));
         assertEquals(List.of("Fixture Gone"), plan.skippedDeparted);
         assertEquals(List.of("Fixture Skip"), plan.skippedByMapping);
         assertEquals(List.of("Fixture Alpha", "Fixture Beta"), plan.importedNames);

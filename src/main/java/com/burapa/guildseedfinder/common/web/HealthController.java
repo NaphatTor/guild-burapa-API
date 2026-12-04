@@ -10,14 +10,14 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/v1/health")
 public class HealthController {
-    private final FirestoreProbe probe;
+    private final FirestoreReadinessProbe probe;
 
     /**
-     * รับ FirestoreProbe
+     * รับ FirestoreReadinessProbe
      *
-     * @param probe ตัวช่วย FirestoreProbe ที่เมธอดนี้เรียกใช้
+     * @param probe ตัวช่วย FirestoreReadinessProbe ที่เมธอดนี้เรียกใช้
      */
-    public HealthController(FirestoreProbe probe) { this.probe = probe; }
+    public HealthController(FirestoreReadinessProbe probe) { this.probe = probe; }
 
     /**
      * GET ตอบสถานะ UP เพื่อบอกว่าแอปทำงานอยู่

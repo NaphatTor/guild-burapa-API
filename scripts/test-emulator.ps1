@@ -17,7 +17,7 @@ $env:RUN_MIGRATION_EMULATOR_TEST = if ($FullVerify) { 'true' } else { 'false' }
 $env:RUN_BACKUP_RESTORE_EMULATOR_TEST = if ($FullVerify) { 'true' } else { 'false' }
 $arguments = @('-ntp')
 if ($MavenSettings) { $arguments += @('-gs', $MavenSettings, '-s', $MavenSettings) }
-$arguments += if ($FullVerify) { @('clean', 'verify') } else { @('-Dtest=TransactionTargetTest,TransactionEmulatorTest,PerformanceEmulatorTest', 'test') }
+$arguments += if ($FullVerify) { @('clean', 'verify') } else { @('-Dtest=TransactionTargetTest,TransactionEmulatorTest,GuildLeaguePerformanceEmulatorTest', 'test') }
 Push-Location (Split-Path $PSScriptRoot -Parent)
 try { & mvn.cmd @arguments; $result = $LASTEXITCODE } finally { Pop-Location }
 exit $result

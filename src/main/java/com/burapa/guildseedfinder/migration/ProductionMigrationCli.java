@@ -97,7 +97,7 @@ public final class ProductionMigrationCli {
         byte[] bytes = Files.readAllBytes(options.input());
         if (!options.sha256().equals(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes))))
             throw new IllegalArgumentException("SOURCE_HASH_MISMATCH");
-        JsonElement value = StrictJson.parse(new String(bytes, StandardCharsets.UTF_8));
+        JsonElement value = StrictMigrationJsonParser.parse(new String(bytes, StandardCharsets.UTF_8));
         if (!value.isJsonObject()) throw new IllegalArgumentException();
         // Same stable member/flower mapping as the confirmed Emulator import; no inferred remapping.
         MigrationPlan plan = MigrationPlan.parse(List.of(value.getAsJsonObject()), Map.of());

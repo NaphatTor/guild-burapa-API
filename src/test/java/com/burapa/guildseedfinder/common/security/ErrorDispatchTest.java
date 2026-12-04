@@ -8,9 +8,9 @@ import com.burapa.guildseedfinder.common.error.ApiExceptionHandler;
 import com.burapa.guildseedfinder.member.controller.MemberController;
 import com.burapa.guildseedfinder.member.service.MemberService;
 import com.burapa.guildseedfinder.member.Model.MemberSummary;
-import com.burapa.guildseedfinder.member.service.SeedDao;
-import com.burapa.guildseedfinder.member.Model.SeedInventory;
-import com.burapa.guildseedfinder.member.service.SeedService;
+import com.burapa.guildseedfinder.member.service.MemberFlowerInventoryFirestoreDao;
+import com.burapa.guildseedfinder.member.Model.MemberFlowerInventory;
+import com.burapa.guildseedfinder.member.service.MemberFlowerInventoryService;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
@@ -160,12 +160,12 @@ class ErrorDispatchTest {
             };
         }
         /**
-         * เตรียม ค่าชนิด SeedService ให้ Spring นำไปใช้งาน
+         * เตรียม ค่าชนิด MemberFlowerInventoryService ให้ Spring นำไปใช้งาน
          *
-         * @return ค่าชนิด SeedService
+         * @return ค่าชนิด MemberFlowerInventoryService
          */
-        @Bean SeedService seeds() {
-            return new SeedService(new SeedDao(null) {
+        @Bean MemberFlowerInventoryService seeds() {
+            return new MemberFlowerInventoryService(new MemberFlowerInventoryFirestoreDao(null) {
                 /**
                  * ส่งผลจาก save กลับให้ส่วนที่เรียกใช้
                  *
@@ -174,7 +174,7 @@ class ErrorDispatchTest {
                  * @param flowerIds รายการรหัสดอกไม้
                  * @return รายการดอกไม้ของสมาชิกพร้อมเลขเวอร์ชัน
                  */
-                @Override public SeedInventory save(String memberId, long expectedVersion, List<String> flowerIds) {
+                @Override public MemberFlowerInventory save(String memberId, long expectedVersion, List<String> flowerIds) {
                     throw new AssertionError("Ownership must be rejected before the DAO.");
                 }
             });

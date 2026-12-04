@@ -23,7 +23,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import com.burapa.guildseedfinder.migration.StrictJson;
+import com.burapa.guildseedfinder.migration.StrictMigrationJsonParser;
 import com.google.cloud.firestore.Firestore;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
@@ -36,7 +36,7 @@ import java.util.LinkedHashSet;
 public final class PerformanceImportCli {
     private static final Gson JSON = new GsonBuilder().setPrettyPrinting().serializeNulls().disableHtmlEscaping().create();
     static final String ACTOR = "performance-import";
-    private static final int BATCH = PerformanceRequests.MAX_SCORE_ENTRIES;
+    private static final int BATCH = LeaguePerformanceRequestValidator.MAX_SCORE_ENTRIES;
 
     /** ซ่อน constructor เพราะเป็นคลาส CLI ไม่ให้สร้าง instance */
     private PerformanceImportCli() {}
@@ -78,7 +78,7 @@ public final class PerformanceImportCli {
             boolean applied = false;
             if (emulator && plan.errors() == 0) {
                 try (Firestore db = MigrationStore.connect(System.getenv("FIRESTORE_EMULATOR_HOST"))) {
-                    PerformanceDao dao = new PerformanceDao(db);
+                    GuildLeaguePerformanceFirestoreDao dao = new GuildLeaguePerformanceFirestoreDao(db);
                     changes = inspect(plan, dao);
                     if (apply && plan.errors() == 0) { changes = apply(plan, dao); applied = true; }
                 }
@@ -123,7 +123,7 @@ public final class PerformanceImportCli {
         LinkedHashMap<String,Object> scores = new LinkedHashMap<String, Object>();
         plan.scores.forEach((roundNo, writes) -> {
             ArrayList<Map<String,Object>> entries = new ArrayList<Map<String, Object>>();
-            for (PerformanceRequests.ScoreWrite write : writes) {
+            for (LeaguePerformanceRequestValidator.ScoreWrite write : writes) {
                 LinkedHashMap<String,Object> entry = new LinkedHashMap<String, Object>();
                 entry.put("memberId", write.memberId()); entry.put("kind", write.kind().name());
                 if (write.score() != null) entry.put("score", write.score());
@@ -145,10 +145,10 @@ public final class PerformanceImportCli {
      * อ่านอย่างเดียว เทียบแผนกับ Emulator นับรอบที่ต้องสร้างและตรวจว่าสมาชิกยัง active
      *
      * @param plan ค่า plan ชนิด PerformanceImportPlan ที่เมธอดรับมา
-     * @param dao ตัวช่วย PerformanceDao ที่เมธอดนี้เรียกใช้
+     * @param dao ตัวช่วย GuildLeaguePerformanceFirestoreDao ที่เมธอดนี้เรียกใช้
      * @return ข้อมูลที่จับคู่คีย์กับค่าตามชนิด {@code Map<String, Object>}
      */
-    static Map<String, Object> inspect(PerformanceImportPlan plan, PerformanceDao dao) {
+    static Map<String, Object> inspect(PerformanceImportPlan plan, GuildLeaguePerformanceFirestoreDao dao) {
         int roundsToCreate = 0, roundsExisting = 0;
         for (CompetitionRound round : plan.rounds.values()) {
             CompetitionRound existing = dao.round(round.roundNo());
@@ -174,16 +174,16 @@ public final class PerformanceImportCli {
      * เขียนแผนลง Emulator: สร้างรอบที่ยังไม่มี บันทึกคะแนนเป็นชุด และ import ยอดบริจาคเก่าไปใหม่
      *
      * @param plan ค่า plan ชนิด PerformanceImportPlan ที่เมธอดรับมา
-     * @param dao ตัวช่วย PerformanceDao ที่เมธอดนี้เรียกใช้
+     * @param dao ตัวช่วย GuildLeaguePerformanceFirestoreDao ที่เมธอดนี้เรียกใช้
      * @return ข้อมูลที่จับคู่คีย์กับค่าตามชนิด {@code Map<String, Object>}
      */
-    static Map<String, Object> apply(PerformanceImportPlan plan, PerformanceDao dao) {
+    static Map<String, Object> apply(PerformanceImportPlan plan, GuildLeaguePerformanceFirestoreDao dao) {
         int created = 0, scoreWrites = 0, snapshots = 0;
         for (CompetitionRound round : plan.rounds.values()) if (dao.round(round.roundNo()) == null) { dao.createRound(round, ACTOR); created++; }
-        for (Map.Entry<Integer,List<PerformanceRequests.ScoreWrite>> entry : plan.scores.entrySet()) {
-            List<PerformanceRequests.ScoreWrite> writes = entry.getValue();
+        for (Map.Entry<Integer,List<LeaguePerformanceRequestValidator.ScoreWrite>> entry : plan.scores.entrySet()) {
+            List<LeaguePerformanceRequestValidator.ScoreWrite> writes = entry.getValue();
             for (int start = 0; start < writes.size(); start += BATCH) {
-                List<PerformanceRequests.ScoreWrite> batch = writes.subList(start, Math.min(writes.size(), start + BATCH));
+                List<LeaguePerformanceRequestValidator.ScoreWrite> batch = writes.subList(start, Math.min(writes.size(), start + BATCH));
                 dao.saveScores(entry.getKey(), batch, ACTOR);
                 scoreWrites += batch.size();
             }
@@ -261,7 +261,7 @@ public final class PerformanceImportCli {
      * @return ค่าชนิด JsonObject
      */
     private static JsonObject readJson(Path path) throws Exception {
-        JsonElement value = StrictJson.parse(read(path));
+        JsonElement value = StrictMigrationJsonParser.parse(read(path));
         if (!value.isJsonObject()) throw new IllegalArgumentException("EXPECTED_OBJECT");
         return value.getAsJsonObject();
     }
