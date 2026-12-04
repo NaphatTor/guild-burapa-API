@@ -61,17 +61,29 @@ public final class PerformanceImportPlan {
     public record Mapping(Map<String, String> members, Map<String, String> donationColumns) {
     }
 
-    /** นับจำนวน issue ที่มีระดับเป็น error */
+    /**
+     * นับจำนวน issue ที่มีระดับเป็น error
+     *
+     * @return จำนวนเต็ม
+     */
     public int errors() {
         return (int) issues.stream().filter(issue -> issue.severity().equals("error")).count();
     }
 
-    /** นับจำนวนรายการคะแนนทั้งหมดในแผน */
+    /**
+     * นับจำนวนรายการคะแนนทั้งหมดในแผน
+     *
+     * @return จำนวนเต็ม
+     */
     public int scoreCount() {
         return scores.values().stream().mapToInt(List::size).sum();
     }
 
-    /** นับจำนวน snapshot ยอดบริจาคทั้งหมดในแผน */
+    /**
+     * นับจำนวน snapshot ยอดบริจาคทั้งหมดในแผน
+     *
+     * @return จำนวนเต็ม
+     */
     public int donationCount() {
         return donations.values().stream().mapToInt(List::size).sum();
     }
@@ -79,6 +91,10 @@ public final class PerformanceImportPlan {
     /**
      * อ่าน CSV Master และ CSV บริจาค (ถ้ามี) ตาม mapping แล้วสร้างแผน import
      * พร้อมรายการ issue
+     * @param masterCsv ค่า masterCsv ชนิด String ที่เมธอดรับมา
+     * @param donationCsv ค่า donationCsv ชนิด String ที่เมธอดรับมา
+     * @param mapping ค่า mapping ชนิด Mapping ที่เมธอดรับมา
+     * @return ค่าชนิด PerformanceImportPlan
      */
     public static PerformanceImportPlan parse(String masterCsv, String donationCsv, Mapping mapping) {
         PerformanceImportPlan plan = new PerformanceImportPlan();
@@ -120,6 +136,9 @@ public final class PerformanceImportPlan {
     /**
      * อ่านตาราง Master: เกณฑ์ขั้นต่ำ รอบและวันที่ คะแนนรายคน
      * และยอดบริจาคในคอลัมน์ของ Master
+     * @param rows ค่า rows ชนิด {@code List<List<String>>} ที่เมธอดรับมา
+     * @param members ค่า members ชนิด {@code Map<String, String>} ที่เมธอดรับมา
+     * @param donationColumns ค่า donationColumns ชนิด {@code Map<String, String>} ที่เมธอดรับมา
      */
     private void readMaster(List<List<String>> rows, Map<String, String> members, Map<String, String> donationColumns) {
         int headerIndex = headerRow(rows);
@@ -221,6 +240,9 @@ public final class PerformanceImportPlan {
     /**
      * อ่านตารางบริจาค: จับคู่ชื่อกับ Master แล้วเก็บยอดบริจาคแต่ละคอลัมน์
      * ชื่อที่ไม่อยู่ใน Master แค่เตือน
+     * @param rows ค่า rows ชนิด {@code List<List<String>>} ที่เมธอดรับมา
+     * @param members ค่า members ชนิด {@code Map<String, String>} ที่เมธอดรับมา
+     * @param donationColumns ค่า donationColumns ชนิด {@code Map<String, String>} ที่เมธอดรับมา
      */
     private void readDonations(List<List<String>> rows, Map<String, String> members,
             Map<String, String> donationColumns) {
@@ -262,6 +284,10 @@ public final class PerformanceImportPlan {
     /**
      * Returns the memberId to import into, or null when the row is skipped (left
      * the guild, or mapped to null).
+     * @param name ชื่อที่จะนำไปใช้
+     * @param status ค่า status ชนิด String ที่เมธอดรับมา
+     * @param members ค่า members ชนิด {@code Map<String, String>} ที่เมธอดรับมา
+     * @return ข้อความ
      */
     private String target(String name, String status, Map<String, String> members) {
         switch (status) {
@@ -290,6 +316,9 @@ public final class PerformanceImportPlan {
     /**
      * หาคอลัมน์บริจาคและวันที่ตาม mapping ถ้าคอลัมน์บริจาคไม่ถูกระบุไว้จะรายงาน
      * error
+     * @param header ค่า header ชนิด {@code List<String>} ที่เมธอดรับมา
+     * @param donationColumns ค่า donationColumns ชนิด {@code Map<String, String>} ที่เมธอดรับมา
+     * @return ข้อมูลที่จับคู่คีย์กับค่าตามชนิด {@code Map<Integer, String>}
      */
     private Map<Integer, String> donationColumnIndexes(List<String> header, Map<String, String> donationColumns) {
         LinkedHashMap<Integer, String> result = new LinkedHashMap<Integer, String>();
@@ -308,6 +337,10 @@ public final class PerformanceImportPlan {
     /**
      * อ่านยอดบริจาคของสมาชิกหนึ่งแถว ข้ามช่องว่าง ช่องที่อ่านไม่ได้เป็น error
      * วันเดียวกันยอดต่างกันเป็น error
+     * @param memberId รหัสสมาชิก
+     * @param name ชื่อที่จะนำไปใช้
+     * @param row ค่า row ชนิด {@code List<String>} ที่เมธอดรับมา
+     * @param columns ค่า columns ชนิด {@code Map<Integer, String>} ที่เมธอดรับมา
      */
     private void addDonations(String memberId, String name, List<String> row, Map<Integer, String> columns) {
         for (Map.Entry<Integer, String> entry : columns.entrySet()) {
@@ -340,6 +373,9 @@ public final class PerformanceImportPlan {
     /**
      * แปลงช่องคะแนนเป็น ScoreWrite (ว่าง=null, ขีด=ABSENT, ไม่มีคะแนน=NO_SCORE,
      * ตัวเลข=SCORE, อื่นๆ=INVALID)
+     * @param memberId รหัสสมาชิก
+     * @param cell ค่า cell ชนิด String ที่เมธอดรับมา
+     * @return ค่าชนิด PerformanceRequests.ScoreWrite
      */
     static PerformanceRequests.ScoreWrite scoreCell(String memberId, String cell) {
         if (cell.isEmpty())
@@ -354,7 +390,12 @@ public final class PerformanceImportPlan {
         return new PerformanceRequests.ScoreWrite(memberId, ScoreKind.SCORE, Integer.parseInt(digits));
     }
 
-    /** "20-ก.ย.-69" (Buddhist year, 2 or 4 digits) or ISO "2026-09-20". */
+    /**
+     * "20-ก.ย.-69" (Buddhist year, 2 or 4 digits) or ISO "2026-09-20".
+     *
+     * @param value ค่า value ชนิด String ที่เมธอดรับมา
+     * @return ข้อความ
+     */
     static String sheetDate(String value) {
         try {
             return PerformanceRequests.date(value);
@@ -376,7 +417,12 @@ public final class PerformanceImportPlan {
         }
     }
 
-    /** หาเลขแถวหัวตารางที่มีหัวคอลัมน์ชื่อสมาชิก ถ้าไม่พบคืน -1 */
+    /**
+     * หาเลขแถวหัวตารางที่มีหัวคอลัมน์ชื่อสมาชิก ถ้าไม่พบคืน -1
+     *
+     * @param rows ค่า rows ชนิด {@code List<List<String>>} ที่เมธอดรับมา
+     * @return จำนวนเต็ม
+     */
     private static int headerRow(List<List<String>> rows) {
         for (int r = 0; r < rows.size(); r++)
             if (rows.get(r).contains(NAME_HEADER))
@@ -386,20 +432,32 @@ public final class PerformanceImportPlan {
 
     /**
      * จัดข้อความให้เป็นรูปมาตรฐาน (NFC ยุบช่องว่าง ตัดหัวท้าย) null เป็นข้อความว่าง
+     * @param value ค่า value ชนิด String ที่เมธอดรับมา
+     * @return ข้อความ
      */
     static String normalize(String value) {
         return value == null ? ""
                 : Normalizer.normalize(value, Normalizer.Form.NFC).replaceAll("(?U)\\s+", " ").strip();
     }
 
-    /** บันทึก issue ระดับ error ถ้ายังไม่มี issue เดียวกัน */
+    /**
+     * บันทึก issue ระดับ error ถ้ายังไม่มี issue เดียวกัน
+     *
+     * @param code ค่า code ชนิด String ที่เมธอดรับมา
+     * @param where ค่า where ชนิด String ที่เมธอดรับมา
+     */
     private void error(String code, String where) {
         PerformanceImportPlan.Issue issue = new Issue("error", code, where);
         if (!issues.contains(issue))
             issues.add(issue);
     }
 
-    /** บันทึก issue ระดับ warning ถ้ายังไม่มี issue เดียวกัน */
+    /**
+     * บันทึก issue ระดับ warning ถ้ายังไม่มี issue เดียวกัน
+     *
+     * @param code ค่า code ชนิด String ที่เมธอดรับมา
+     * @param where ค่า where ชนิด String ที่เมธอดรับมา
+     */
     private void warn(String code, String where) {
         PerformanceImportPlan.Issue issue = new Issue("warning", code, where);
         if (!issues.contains(issue))
@@ -415,7 +473,12 @@ public final class PerformanceImportPlan {
         private Csv() {
         }
 
-        /** แยกข้อความ CSV เป็นแถวและช่อง รองรับเครื่องหมายคำพูดและ BOM นำหน้า */
+        /**
+         * แยกข้อความ CSV เป็นแถวและช่อง รองรับเครื่องหมายคำพูดและ BOM นำหน้า
+         *
+         * @param text ค่า text ชนิด String ที่เมธอดรับมา
+         * @return รายการรายการข้อความ
+         */
         static List<List<String>> parse(String text) {
             ArrayList<List<String>> rows = new ArrayList<List<String>>();
             ArrayList<String> row = new ArrayList<String>();

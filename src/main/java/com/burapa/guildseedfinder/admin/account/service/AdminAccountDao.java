@@ -29,10 +29,19 @@ import com.google.cloud.firestore.Transaction;
 public class AdminAccountDao {
     private final Firestore firestore;
 
-    /** รับ Firestore มาใช้อ่านและเขียนข้อมูลบัญชี */
+    /**
+     * รับ Firestore มาใช้อ่านและเขียนข้อมูลบัญชี
+     *
+     * @param firestore ตัวเชื่อมต่อฐานข้อมูล Firestore
+     */
     public AdminAccountDao(Firestore firestore) { this.firestore = firestore; }
 
-    /** จองชื่อผู้ใช้ใน usernames (PROVISIONING) ด้วย transaction ถ้าชื่อซ้ำโยน Conflict */
+    /**
+     * จองชื่อผู้ใช้ใน usernames (PROVISIONING) ด้วย transaction ถ้าชื่อซ้ำโยน Conflict
+     *
+     * @param request ค่า request ชนิด AdminRequests.AccountCreate ที่เมธอดรับมา
+     * @return ข้อมูลบัญชีที่กำลังสร้าง
+     */
     public PendingAccount reserve(AdminRequests.AccountCreate request) {
         DocumentReference index = firestore.collection("usernames").document(request.username());
         String proposedUid = UUID.randomUUID().toString();
@@ -60,7 +69,11 @@ public class AdminAccountDao {
         }));
     }
 
-    /** สร้างโปรไฟล์ users แบบยังไม่ active หรือตรวจว่าโปรไฟล์เดิมตรงกับที่จองไว้ */
+    /**
+     * สร้างโปรไฟล์ users แบบยังไม่ active หรือตรวจว่าโปรไฟล์เดิมตรงกับที่จองไว้
+     *
+     * @param pending ข้อมูลบัญชีที่กำลังสร้าง ที่ส่งเข้าเมธอด
+     */
     public void prepare(PendingAccount pending) {
         DocumentReference user = firestore.collection("users").document(pending.uid());
         AdminFirestore.await(firestore.runTransaction(transaction -> {
@@ -85,7 +98,12 @@ public class AdminAccountDao {
         }));
     }
 
-    /** เปิดใช้งานบัญชี (active=true) และเปลี่ยนสถานะการจองเป็น ACTIVE ใน transaction */
+    /**
+     * เปิดใช้งานบัญชี (active=true) และเปลี่ยนสถานะการจองเป็น ACTIVE ใน transaction
+     *
+     * @param pending ข้อมูลบัญชีที่กำลังสร้าง ที่ส่งเข้าเมธอด
+     * @return โปรไฟล์บัญชี
+     */
     public UserProfile activate(PendingAccount pending) {
         DocumentReference user = firestore.collection("users").document(pending.uid());
         DocumentReference index = firestore.collection("usernames").document(pending.username());
@@ -103,13 +121,24 @@ public class AdminAccountDao {
         }));
     }
 
-    /** อ่านโปรไฟล์ผู้ใช้ตาม uid ถ้าไม่พบหรือกำลัง provisioning จะโยน exception */
+    /**
+     * อ่านโปรไฟล์ผู้ใช้ตาม uid ถ้าไม่พบหรือกำลัง provisioning จะโยน exception
+     *
+     * @param uid รหัสบัญชีผู้ใช้ใน Firebase
+     * @return โปรไฟล์บัญชี
+     */
     public UserProfile get(String uid) {
         DocumentSnapshot document = AdminFirestore.await(firestore.collection("users").document(uid).get());
         return managedProfile(document);
     }
 
-    /** แก้ role, memberId, active ของบัญชีใน transaction และกัน ADMIN active คนสุดท้ายถูกลดสิทธิ์ */
+    /**
+     * แก้ role, memberId, active ของบัญชีใน transaction และกัน ADMIN active คนสุดท้ายถูกลดสิทธิ์
+     *
+     * @param uid รหัสบัญชีผู้ใช้ใน Firebase
+     * @param patch ค่า patch ชนิด AdminRequests.AccountPatch ที่เมธอดรับมา
+     * @return โปรไฟล์บัญชี
+     */
     public UserProfile patch(String uid, AdminRequests.AccountPatch patch) {
         DocumentReference reference = firestore.collection("users").document(uid);
         return AdminFirestore.await(firestore.runTransaction(transaction -> {
@@ -132,12 +161,19 @@ public class AdminAccountDao {
         }));
     }
 
-    /** เช็กว่าโปรไฟล์เป็น ADMIN ที่ยัง active */
+    /**
+     * เช็กว่าโปรไฟล์เป็น ADMIN ที่ยัง active
+     *
+     * @param profile โปรไฟล์บัญชี ที่ส่งเข้าเมธอด
+     * @return ผลการตรวจสอบ (true หรือ false)
+     */
     private static boolean isActiveAdmin(UserProfile profile) { return profile.active() && profile.role() == UserRole.ADMIN; }
 
     /**
      * Reads the active-ADMIN set inside the same transaction as the write. Firestore serializes two transactions that read and
      * change this set, so two ADMINs demoting each other at once cannot both succeed: the later retry sees only one left.
+     * @param transaction ชุดงาน Firestore ที่อ่านหรือบันทึกข้อมูลร่วมกัน
+     * @param changingUid ค่า changingUid ชนิด String ที่เมธอดรับมา
      */
     private void requireAnotherActiveAdmin(Transaction transaction, String changingUid) throws Exception {
         QuerySnapshot admins = transaction.get(firestore.collection("users")
@@ -145,7 +181,13 @@ public class AdminAccountDao {
         if (admins.getDocuments().stream().noneMatch(admin -> !admin.getId().equals(changingUid))) throw new ConflictException();
     }
 
-    /** ตรวจว่าการจองชื่อผู้ใช้ตรงกับบัญชีที่รอสร้าง แล้วคืน state (PROVISIONING หรือ ACTIVE) */
+    /**
+     * ตรวจว่าการจองชื่อผู้ใช้ตรงกับบัญชีที่รอสร้าง แล้วคืน state (PROVISIONING หรือ ACTIVE)
+     *
+     * @param transaction ชุดงาน Firestore ที่อ่านหรือบันทึกข้อมูลร่วมกัน
+     * @param pending ข้อมูลบัญชีที่กำลังสร้าง ที่ส่งเข้าเมธอด
+     * @return ข้อความ
+     */
     private String requireReservation(Transaction transaction, PendingAccount pending) throws Exception {
         DocumentSnapshot document = transaction.get(firestore.collection("usernames").document(pending.username())).get();
         if (!document.exists() || !pending.uid().equals(document.get("uid"))
@@ -158,14 +200,24 @@ public class AdminAccountDao {
         return text;
     }
 
-    /** ตรวจว่า member ที่อ้างถึงมีอยู่จริง (ข้ามถ้า memberId เป็น null) */
+    /**
+     * ตรวจว่า member ที่อ้างถึงมีอยู่จริง (ข้ามถ้า memberId เป็น null)
+     *
+     * @param transaction ชุดงาน Firestore ที่อ่านหรือบันทึกข้อมูลร่วมกัน
+     * @param memberId รหัสสมาชิก
+     */
     private void requireMember(Transaction transaction, String memberId) throws Exception {
         if (memberId == null) return;
         DocumentSnapshot document = transaction.get(firestore.collection("members").document(memberId)).get();
         if (!document.exists()) throw new InvalidRequestException();
     }
 
-    /** สร้าง Map ข้อมูลพื้นฐาน (uid, username, role, memberId) สำหรับบันทึกลง Firestore */
+    /**
+     * สร้าง Map ข้อมูลพื้นฐาน (uid, username, role, memberId) สำหรับบันทึกลง Firestore
+     *
+     * @param pending ข้อมูลบัญชีที่กำลังสร้าง ที่ส่งเข้าเมธอด
+     * @return ข้อมูลที่จับคู่คีย์กับค่าตามชนิด {@code Map<String, Object>}
+     */
     private static Map<String, Object> metadata(PendingAccount pending) {
         Map<String, Object> result = new HashMap<>();
         result.put("uid", pending.uid());
@@ -175,14 +227,24 @@ public class AdminAccountDao {
         return result;
     }
 
-    /** แปลงเอกสารเป็น UserProfile โดยโยน exception ถ้าไม่พบหรือยัง provisioning อยู่ */
+    /**
+     * แปลงเอกสารเป็น UserProfile โดยโยน exception ถ้าไม่พบหรือยัง provisioning อยู่
+     *
+     * @param document เอกสารที่ใช้เป็นข้อมูลต้นทาง
+     * @return โปรไฟล์บัญชี
+     */
     private static UserProfile managedProfile(DocumentSnapshot document) {
         if (!document.exists()) throw new ResourceNotFoundException();
         if (Boolean.TRUE.equals(document.get("provisioning"))) throw new ConflictException();
         return profile(document);
     }
 
-    /** ตรวจว่าโปรไฟล์ที่เก็บไว้ตรงกับบัญชีที่รอสร้าง ถ้าไม่ตรงโยน Conflict */
+    /**
+     * ตรวจว่าโปรไฟล์ที่เก็บไว้ตรงกับบัญชีที่รอสร้าง ถ้าไม่ตรงโยน Conflict
+     *
+     * @param document เอกสารที่ใช้เป็นข้อมูลต้นทาง
+     * @param pending ข้อมูลบัญชีที่กำลังสร้าง ที่ส่งเข้าเมธอด
+     */
     private static void requireMatchingProfile(DocumentSnapshot document, PendingAccount pending) {
         UserProfile stored = profile(document);
         if (!stored.uid().equals(pending.uid()) || !stored.username().equals(pending.username())
@@ -190,7 +252,12 @@ public class AdminAccountDao {
             throw new ConflictException();
     }
 
-    /** แปลงเอกสาร Firestore เป็น UserProfile พร้อมตรวจข้อมูล ถ้าผิดปกติโยน DataUnavailable */
+    /**
+     * แปลงเอกสาร Firestore เป็น UserProfile พร้อมตรวจข้อมูล ถ้าผิดปกติโยน DataUnavailable
+     *
+     * @param document เอกสารที่ใช้เป็นข้อมูลต้นทาง
+     * @return โปรไฟล์บัญชี
+     */
     private static UserProfile profile(DocumentSnapshot document) {
         Map<String, Object> data = document.getData();
         if (data == null || !document.getId().equals(data.get("uid"))

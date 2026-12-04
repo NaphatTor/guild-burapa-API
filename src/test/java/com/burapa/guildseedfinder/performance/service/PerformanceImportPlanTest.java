@@ -34,12 +34,24 @@ class PerformanceImportPlanTest {
             ",,,,,,",
             ",,Fixture Gone,ออก/พ้นสภาพ,160,350,-");
 
+    /**
+     * ส่งผลจาก members กลับให้ส่วนที่เรียกใช้
+     *
+     * @param alpha ค่า alpha ชนิด String ที่เมธอดรับมา
+     * @param beta ค่า beta ชนิด String ที่เมธอดรับมา
+     * @return ข้อมูลที่จับคู่คีย์กับค่าตามชนิด {@code Map<String, String>}
+     */
     static Map<String, String> members(String alpha, String beta) {
         HashMap<String,String> map = new HashMap<String, String>();
         map.put("Fixture Alpha", alpha); map.put("Fixture Beta", beta); map.put("Fixture Skip", null);
         return map;
     }
     static final Map<String, String> COLUMNS = columns();
+    /**
+     * ส่งผลจาก columns กลับให้ส่วนที่เรียกใช้
+     *
+     * @return ข้อมูลที่จับคู่คีย์กับค่าตามชนิด {@code Map<String, String>}
+     */
     static Map<String, String> columns() {
         HashMap<String,String> map = new HashMap<String, String>();
         map.put("บริจาค รอบ 3 (สะสม)", "2026-10-04"); map.put("บริจาค รอบ 4 (สะสม)", "2026-10-11");
@@ -48,6 +60,7 @@ class PerformanceImportPlanTest {
         return map;
     }
 
+    /** ทดสอบกรณี readsRoundsDatesAndAllScoreKindsAndSkipsDepartedAndEmptyRounds */
     @Test
     void readsRoundsDatesAndAllScoreKindsAndSkipsDepartedAndEmptyRounds() {
         PerformanceImportPlan plan = PerformanceImportPlan.parse(MASTER, DONATIONS, new PerformanceImportPlan.Mapping(members("alpha-id", "beta-id"), COLUMNS));
@@ -67,6 +80,7 @@ class PerformanceImportPlanTest {
         assertTrue(plan.scores.values().stream().flatMap(List::stream).noneMatch(write -> write.memberId() == null));
     }
 
+    /** ทดสอบกรณี roundNumbersOutsideTheReadableRangeAreErrorsNotWrittenData */
     @Test
     void roundNumbersOutsideTheReadableRangeAreErrorsNotWrittenData() {
         for (String bad : List.of("คะแนน รอบ 0", "คะแนน รอบ 100001")) {
@@ -80,6 +94,7 @@ class PerformanceImportPlanTest {
         assertTrue(edge.issues.stream().noneMatch(issue -> issue.code().equals("ROUND_NO_OUT_OF_RANGE")), edge.issues.toString());
     }
 
+    /** ทดสอบกรณี scoresAndDonationsAboveWhatTheApiAcceptsAreErrors */
     @Test
     void scoresAndDonationsAboveWhatTheApiAcceptsAreErrors() {
         PerformanceImportPlan tooHighScore = PerformanceImportPlan.parse(MASTER.replace("\"1,098\"", "10000001"), DONATIONS,
@@ -93,6 +108,7 @@ class PerformanceImportPlanTest {
         assertTrue(tooHighDonation.issues.stream().anyMatch(issue -> issue.code().equals("DONATION_CELL_UNREADABLE")), tooHighDonation.issues.toString());
     }
 
+    /** ทดสอบกรณี sameRoundNumberInTwoColumnsIsAnErrorNotASilentOverwrite */
     @Test
     void sameRoundNumberInTwoColumnsIsAnErrorNotASilentOverwrite() {
         PerformanceImportPlan plan = PerformanceImportPlan.parse(MASTER.replace("คะแนน รอบ 2", "คะแนน รอบ 1"), DONATIONS,
@@ -100,6 +116,7 @@ class PerformanceImportPlanTest {
         assertTrue(plan.issues.stream().anyMatch(issue -> issue.code().equals("DUPLICATE_ROUND_COLUMN")), plan.issues.toString());
     }
 
+    /** ทดสอบกรณี donationTabStatusCannotOverrideMasterForADepartedMember */
     @Test
     void donationTabStatusCannotOverrideMasterForADepartedMember() {
         // Master says Fixture Alpha left; the donation tab still says ปกติ. Master wins, so no donation is imported.
@@ -109,6 +126,7 @@ class PerformanceImportPlanTest {
         assertEquals(List.of(new DonationRecord(70, "2026-10-25")), plan.donations.get("beta-id"));
     }
 
+    /** ทดสอบกรณี headerWithNonBreakingSpaceIsStillRecognised */
     @Test
     void headerWithNonBreakingSpaceIsStillRecognised() {
         String nbsp = String.valueOf((char) 0xA0);
@@ -118,6 +136,7 @@ class PerformanceImportPlanTest {
         assertTrue(plan.rounds.containsKey(2), plan.rounds.toString());
     }
 
+    /** ทดสอบกรณี donationsAreDatedSnapshotsNeverSummedAndConflictsAreErrors */
     @Test
     void donationsAreDatedSnapshotsNeverSummedAndConflictsAreErrors() {
         PerformanceImportPlan plan = PerformanceImportPlan.parse(MASTER, DONATIONS, new PerformanceImportPlan.Mapping(members("alpha-id", "beta-id"), COLUMNS));
@@ -130,6 +149,7 @@ class PerformanceImportPlanTest {
         assertTrue(conflict.issues.stream().anyMatch(issue -> issue.code().equals("DONATION_CONFLICT_SAME_DATE")), conflict.issues.toString());
     }
 
+    /** ทดสอบกรณี unmappedOrDoubleMappedMembersAreErrorsNeverGuesses */
     @Test
     void unmappedOrDoubleMappedMembersAreErrorsNeverGuesses() {
         HashMap<String,String> missing = new HashMap<String, String>(); missing.put("Fixture Alpha", "alpha-id");
@@ -142,6 +162,7 @@ class PerformanceImportPlanTest {
         assertTrue(badId.issues.stream().anyMatch(issue -> issue.code().equals("INVALID_MEMBER_ID")));
     }
 
+    /** ทดสอบกรณี thaiSheetDatesAndCells */
     @Test
     void thaiSheetDatesAndCells() {
         assertEquals("2026-10-25", PerformanceImportPlan.sheetDate("25-ต.ค.-69"));
@@ -154,6 +175,7 @@ class PerformanceImportPlanTest {
         assertNotEquals(ScoreKind.SCORE, PerformanceImportPlan.scoreCell("m", "12.5").kind());
     }
 
+    /** ทดสอบกรณี aDonationColumnTheMappingDoesNotNameStopsTheImport */
     @Test
     void aDonationColumnTheMappingDoesNotNameStopsTheImport() {
         HashMap<String,String> partial = new HashMap<>(COLUMNS); partial.remove("บริจาค รอบ 4 (สะสม)");
@@ -164,6 +186,7 @@ class PerformanceImportPlanTest {
         assertTrue(unfilled.issues.stream().anyMatch(issue -> issue.code().equals("INVALID_DONATION_DATE")));
     }
 
+    /** ทดสอบกรณี donationSheetStopsAtTheSummaryBlockBelowTheMemberTable */
     @Test
     void donationSheetStopsAtTheSummaryBlockBelowTheMemberTable() {
         // The real sheet keeps a status summary and analysis tables under the members; their rows must never be read as members.

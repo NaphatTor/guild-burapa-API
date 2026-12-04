@@ -16,10 +16,19 @@ import java.util.Map;
 public class UserDao {
     private final Firestore firestore;
 
-    /** รับ Firestore มาใช้อ่านข้อมูลผู้ใช้ */
+    /**
+     * รับ Firestore มาใช้อ่านข้อมูลผู้ใช้
+     *
+     * @param firestore ตัวเชื่อมต่อฐานข้อมูล Firestore
+     */
     public UserDao(Firestore firestore) { this.firestore = firestore; }
 
-    /** ค้นโปรไฟล์ผู้ใช้ตาม uid คืน empty ถ้าไม่พบหรือข้อมูลไม่ถูกต้อง */
+    /**
+     * ค้นโปรไฟล์ผู้ใช้ตาม uid คืน empty ถ้าไม่พบหรือข้อมูลไม่ถูกต้อง
+     *
+     * @param uid รหัสบัญชีผู้ใช้ใน Firebase
+     * @return โปรไฟล์บัญชี ถ้าพบ หรือ Optional ว่าง
+     */
     public Optional<UserProfile> findByUid(String uid) {
         if (uid == null || uid.isBlank() || uid.contains("/")) return Optional.empty();
         DocumentSnapshot document = FirestoreCalls.await(firestore.collection("users").document(uid).get(), 5);

@@ -12,27 +12,56 @@ public final class MigrationStore {
     private final Firestore db;
     public record Delta(int created, int updated, int unchanged, int skipped) {}
     public record Result(Delta members, Delta flowers, Delta seeds) {}
-    /** รับ Firestore มาใช้งาน */
+    /**
+     * รับ Firestore มาใช้งาน
+     *
+     * @param db ตัวเชื่อมต่อฐานข้อมูล Firestore ที่ส่งเข้าเมธอด
+     */
     public MigrationStore(Firestore db) { this.db = db; }
-    /** ยอมรับเฉพาะ Emulator 127.0.0.1:8083 หรือ localhost:8083 ไม่เช่นนั้นโยน error */
+    /**
+     * ยอมรับเฉพาะ Emulator 127.0.0.1:8083 หรือ localhost:8083 ไม่เช่นนั้นโยน error
+     *
+     * @param host ค่า host ชนิด String ที่เมธอดรับมา
+     * @return ข้อความ
+     */
     public static String requireEmulatorHost(String host) {
         if (!"127.0.0.1:8083".equals(host) && !"localhost:8083".equals(host)) throw new IllegalArgumentException("EMULATOR_HOST_REQUIRED_8083");
         return host;
     }
-    /** เชื่อมต่อ Firestore Emulator ตาม host ที่ผ่านการตรวจแล้วเท่านั้น */
+    /**
+     * เชื่อมต่อ Firestore Emulator ตาม host ที่ผ่านการตรวจแล้วเท่านั้น
+     *
+     * @param host ค่า host ชนิด String ที่เมธอดรับมา
+     * @return ตัวเชื่อมต่อฐานข้อมูล Firestore
+     */
     public static Firestore connect(String host) {
         return FirestoreOptions.newBuilder().setProjectId(PROJECT).setEmulatorHost(requireEmulatorHost(host)).build().getService();
     }
-    /** รอผล Firestore ไม่เกิน 30 วินาที */
+    /**
+     * รอผล Firestore ไม่เกิน 30 วินาที
+     *
+     * @param future ค่า future ชนิด {@code ApiFuture<T>} ที่เมธอดรับมา
+     * @return ค่าชนิด T
+     */
     private static <T> T await(ApiFuture<T> future) throws Exception { return future.get(30, TimeUnit.SECONDS); }
-    /** อ่าน seedVersion ของสมาชิก ถ้าไม่ใช่จำนวนเต็มที่ใช้ได้โยน IllegalStateException */
+    /**
+     * อ่าน seedVersion ของสมาชิก ถ้าไม่ใช่จำนวนเต็มที่ใช้ได้โยน IllegalStateException
+     *
+     * @param document เอกสารที่ใช้เป็นข้อมูลต้นทาง
+     * @return จำนวนเต็ม
+     */
     private static long version(DocumentSnapshot document) {
         Object value = document.get("seedVersion");
         if (!(value instanceof Number number) || number.longValue() < 0 || number.longValue() >= 9_007_199_254_740_991L
           || number.doubleValue() != number.longValue()) throw new IllegalStateException("INVALID_EXISTING_SEED_VERSION");
         return number.longValue();
     }
-    /** เทียบแผนกับข้อมูลใน Emulator โดยไม่เขียน นับรายการใหม่/เดิม และบันทึก error/warning ลงแผน */
+    /**
+     * เทียบแผนกับข้อมูลใน Emulator โดยไม่เขียน นับรายการใหม่/เดิม และบันทึก error/warning ลงแผน
+     *
+     * @param plan ค่า plan ชนิด MigrationPlan ที่เมธอดรับมา
+     * @return ค่าชนิด Result
+     */
     public Result inspect(MigrationPlan plan) throws Exception {
         int newMembers = 0, newFlowers = 0, newSeeds = 0, oldSeeds = 0, updatedMembers = 0;
         List<QueryDocumentSnapshot> allMembers = await(db.collection("members").get()).getDocuments();
@@ -72,7 +101,12 @@ public final class MigrationStore {
         return new Result(new Delta(newMembers, updatedMembers, plan.members.size() - newMembers - updatedMembers, 0),
           new Delta(newFlowers, 0, plan.flowers.size() - newFlowers, 0), new Delta(newSeeds, 0, oldSeeds, 0));
     }
-    /** เขียนแผนลง Emulator แบบเพิ่มอย่างเดียว (สมาชิก ดอกไม้ seed ที่ยังไม่มี) หลัง inspect ผ่าน */
+    /**
+     * เขียนแผนลง Emulator แบบเพิ่มอย่างเดียว (สมาชิก ดอกไม้ seed ที่ยังไม่มี) หลัง inspect ผ่าน
+     *
+     * @param plan ค่า plan ชนิด MigrationPlan ที่เมธอดรับมา
+     * @return ค่าชนิด Result
+     */
     public Result apply(MigrationPlan plan) throws Exception {
         if (plan.errors() != 0) throw new IllegalArgumentException("INVALID_PLAN");
         inspect(plan);

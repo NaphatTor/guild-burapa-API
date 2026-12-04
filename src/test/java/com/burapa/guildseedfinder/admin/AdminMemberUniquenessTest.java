@@ -25,6 +25,7 @@ class AdminMemberUniquenessTest {
     private QuerySnapshot allUsers, holders;
     private AdminAccountDao dao;
 
+    /** เตรียมข้อมูลและตัวช่วยก่อนทดสอบแต่ละกรณี */
     @BeforeEach @SuppressWarnings("unchecked")
     void setup() throws Exception {
         Firestore db = mock(Firestore.class); tx = mock(Transaction.class);
@@ -55,12 +56,20 @@ class AdminMemberUniquenessTest {
         dao = new AdminAccountDao(db);
     }
 
+    /**
+     * ส่งผลจาก holder กลับให้ส่วนที่เรียกใช้
+     *
+     * @param id ค่า id ชนิด String ที่เมธอดรับมา
+     * @param memberId รหัสสมาชิก
+     * @return ค่าชนิด QueryDocumentSnapshot
+     */
     private static QueryDocumentSnapshot holder(String id, String memberId) {
         QueryDocumentSnapshot snapshot = mock(QueryDocumentSnapshot.class);
         when(snapshot.getId()).thenReturn(id); when(snapshot.getString("memberId")).thenReturn(memberId);
         return snapshot;
     }
 
+    /** ทดสอบกรณี creatingAnAccountForAMemberAnotherAccountHoldsIsAConflict */
     @Test void creatingAnAccountForAMemberAnotherAccountHoldsIsAConflict() {
         QueryDocumentSnapshot existingHolder = holder("someone-else", "m1");
         when(allUsers.getDocuments()).thenReturn(List.of(existingHolder));
@@ -69,6 +78,7 @@ class AdminMemberUniquenessTest {
         verify(tx, never()).create(any(), anyMap());
     }
 
+    /** ทดสอบกรณี creatingAnAccountForAFreeMemberStillWorks */
     @Test void creatingAnAccountForAFreeMemberStillWorks() {
         QueryDocumentSnapshot existingHolder = holder("someone-else", "m2");
         when(allUsers.getDocuments()).thenReturn(List.of(existingHolder));
@@ -76,6 +86,7 @@ class AdminMemberUniquenessTest {
         assertEquals("newbie", dao.reserve(request).username());
     }
 
+    /** ทดสอบกรณี remappingAnAccountToAHeldMemberIsAConflict */
     @Test void remappingAnAccountToAHeldMemberIsAConflict() {
         QueryDocumentSnapshot existingHolder = holder("someone-else", "m1");
         when(holders.getDocuments()).thenReturn(List.of(existingHolder));
@@ -84,6 +95,7 @@ class AdminMemberUniquenessTest {
         verify(tx, never()).update(any(DocumentReference.class), anyMap());
     }
 
+    /** ทดสอบกรณี remappingToAFreeMemberWorks */
     @Test void remappingToAFreeMemberWorks() {
         when(holders.getDocuments()).thenReturn(List.of());
         AdminRequests.AccountPatch patch = AdminRequests.accountPatch(Map.of("memberId", "m1"));

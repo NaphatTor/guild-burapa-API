@@ -16,14 +16,29 @@ public class AdminMemberService {
     private final AdminMemberDao members;
     private final ReadCaches caches;
 
-    /** รับ DAO ของสมาชิก */
+    /**
+     * รับ DAO ของสมาชิก
+     *
+     * @param members ตัวช่วย AdminMemberDao ที่เมธอดนี้เรียกใช้
+     */
     public AdminMemberService(AdminMemberDao members) { this(members, ReadCaches.disabled()); }
 
-    /** ตัวที่ Spring ใช้: ล้าง cache รายชื่อสมาชิกทุกครั้งที่เขียน */
+    /**
+     * ตัวที่ Spring ใช้: ล้าง cache รายชื่อสมาชิกทุกครั้งที่เขียน
+     *
+     * @param members ตัวช่วย AdminMemberDao ที่เมธอดนี้เรียกใช้
+     * @param caches ตัวช่วย ReadCaches ที่เมธอดนี้เรียกใช้
+     */
     @Autowired
     public AdminMemberService(AdminMemberDao members, ReadCaches caches) { this.members = members; this.caches = caches; }
 
-    /** สร้างสมาชิกใหม่ (เฉพาะ ADMIN) */
+    /**
+     * สร้างสมาชิกใหม่ (เฉพาะ ADMIN)
+     *
+     * @param actor โปรไฟล์ของผู้ใช้ที่สั่งทำรายการ
+     * @param body ค่า body ชนิด {@code Map<String, Object>} ที่เมธอดรับมา
+     * @return ข้อมูลสรุปของสมาชิก
+     */
     public MemberSummary create(UserProfile actor, Map<String, Object> body) {
         AdminAccess.require(actor);
         AdminRequests.MemberCreate request = AdminRequests.memberCreate(body);
@@ -34,7 +49,14 @@ public class AdminMemberService {
         }
     }
 
-    /** แก้ไขข้อมูลสมาชิกตาม memberId (เฉพาะ ADMIN) */
+    /**
+     * แก้ไขข้อมูลสมาชิกตาม memberId (เฉพาะ ADMIN)
+     *
+     * @param actor โปรไฟล์ของผู้ใช้ที่สั่งทำรายการ
+     * @param memberId รหัสสมาชิก
+     * @param body ค่า body ชนิด {@code Map<String, Object>} ที่เมธอดรับมา
+     * @return ข้อมูลสรุปของสมาชิก
+     */
     public MemberSummary patch(UserProfile actor, String memberId, Map<String, Object> body) {
         AdminAccess.require(actor);
         String id = AdminRequests.memberId(memberId);

@@ -15,7 +15,13 @@ public final class FirestoreCalls {
     /** utility class ไม่ให้สร้าง instance */
     private FirestoreCalls() {}
 
-    /** รอผลของ ApiFuture ไม่เกินจำนวนวินาทีที่กำหนด */
+    /**
+     * รอผลของ ApiFuture ไม่เกินจำนวนวินาทีที่กำหนด
+     *
+     * @param operation ค่า operation ชนิด {@code ApiFuture<T>} ที่เมธอดรับมา
+     * @param seconds ค่า seconds ชนิด long ที่เมธอดรับมา
+     * @return ค่าชนิด T
+     */
     public static <T> T await(ApiFuture<T> operation, long seconds) {
         try {
             return operation.get(seconds, TimeUnit.SECONDS);
@@ -30,7 +36,12 @@ public final class FirestoreCalls {
         }
     }
 
-    /** แปลงความล้มเหลวของ future เป็น exception ของระบบ โดยไล่ดู cause ทั้งสายหา error ที่รู้จักก่อน */
+    /**
+     * แปลงความล้มเหลวของ future เป็น exception ของระบบ โดยไล่ดู cause ทั้งสายหา error ที่รู้จักก่อน
+     *
+     * @param failure ค่า failure ชนิด ExecutionException ที่เมธอดรับมา
+     * @return ค่าชนิด RuntimeException
+     */
     public static RuntimeException mapped(ExecutionException failure) {
         for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
             if (cause instanceof ConflictException conflict) return conflict;

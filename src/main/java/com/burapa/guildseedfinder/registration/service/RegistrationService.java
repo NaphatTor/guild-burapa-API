@@ -26,8 +26,20 @@ public class RegistrationService {
     private final Firestore db;
     private final FirebaseAuth auth;
 
+    /**
+     * สร้าง RegistrationService และเตรียมค่าที่คลาสนี้ใช้
+     *
+     * @param db ตัวเชื่อมต่อฐานข้อมูล Firestore ที่ส่งเข้าเมธอด
+     * @param auth ตัวเชื่อมต่อ Firebase Authentication สำหรับอ่านและจัดการบัญชี
+     */
     public RegistrationService(Firestore db, FirebaseAuth auth) { this.db = db; this.auth = auth; }
 
+    /**
+     * อ่านคำขอสมัครของบัญชี ถ้ายังไม่มีคำขอให้ดูว่าบัญชีเริ่มสมัครได้หรือถูกบล็อก
+     *
+     * @param uid รหัสบัญชีผู้ใช้ใน Firebase
+     * @return ข้อมูลคำขอสมัครและสถานะ
+     */
     public Registration status(String uid) {
         String email = googleEmail(uid);
         DocumentSnapshot doc = AdminFirestore.await(db.collection("registrations").document(uid).get());
@@ -36,6 +48,13 @@ public class RegistrationService {
         return new Registration(uid, "", email, hasProfile ? "BLOCKED" : "NEW", null);
     }
 
+    /**
+     * ตรวจข้อมูลสมัคร จองชื่อผู้ใช้ และเปลี่ยนสถานะเป็นรออนุมัติเมื่อผูกบัญชีเรียบร้อย
+     *
+     * @param uid รหัสบัญชีผู้ใช้ใน Firebase
+     * @param body ข้อมูลที่รับมา ได้แก่ ชื่อในเกม (gameName) และชื่อผู้ใช้ (username)
+     * @return ข้อมูลคำขอสมัครและสถานะ
+     */
     public Registration submit(String uid, Map<String, Object> body) {
         UserRecord account = googleAccount(uid);
         String email = googleEmail(account);
@@ -84,12 +103,24 @@ public class RegistrationService {
         }));
     }
 
+    /**
+     * ให้แอดมินอ่านรายการคำขอที่รอตรวจจาก Firestore
+     *
+     * @param actor โปรไฟล์ของผู้ใช้ที่สั่งทำรายการ
+     * @return รายการข้อมูลคำขอสมัครและสถานะ
+     */
     public List<Registration> pending(UserProfile actor) {
         AdminAccess.require(actor);
         return AdminFirestore.await(db.collection("registrations").whereEqualTo("status", "PENDING")
                 .limit(100).get()).getDocuments().stream().map(RegistrationService::read).toList();
     }
 
+    /**
+     * ปฏิเสธคำขอที่รออนุมัติและจัดการคืนชื่อผู้ใช้ที่จองไว้
+     *
+     * @param actor โปรไฟล์แอดมินที่สั่งทำรายการ
+     * @param uid รหัสบัญชีผู้สมัครใน Firebase
+     */
     public void reject(UserProfile actor, String uid) {
         AdminAccess.require(actor); AdminRequests.uid(uid);
         DocumentReference ref = db.collection("registrations").document(uid);
@@ -113,7 +144,11 @@ public class RegistrationService {
         if (released != null) unlinkPassword(uid);
     }
 
-    /** ถอดรหัสผ่านที่ผู้สมัครผูกไว้ เพื่อให้อีเมลภายในของชื่อที่ปล่อยแล้วถูกใช้ซ้ำได้ ทำแบบพยายามเต็มที่ ล้มเหลวไม่กระทบผลปฏิเสธ */
+    /**
+     * ถอดรหัสผ่านที่ผู้สมัครผูกไว้ เพื่อให้อีเมลภายในของชื่อที่ปล่อยแล้วถูกใช้ซ้ำได้ ทำแบบพยายามเต็มที่ ล้มเหลวไม่กระทบผลปฏิเสธ
+     *
+     * @param uid รหัสบัญชีผู้ใช้ใน Firebase
+     */
     private void unlinkPassword(String uid) {
         try {
             auth.updateUser(new UserRecord.UpdateRequest(uid).setProvidersToUnlink(List.of("password")));
@@ -122,6 +157,14 @@ public class RegistrationService {
         }
     }
 
+    /**
+     * ตรวจคำขอและผูกบัญชีผู้สมัครเข้ากับสมาชิกที่แอดมินเลือก
+     *
+     * @param actor โปรไฟล์ของผู้ใช้ที่สั่งทำรายการ
+     * @param uid รหัสบัญชีผู้ใช้ใน Firebase
+     * @param body ข้อมูลที่รับมา ได้แก่ ชื่อผู้ใช้ (username) และรหัสสมาชิก (memberId) ที่จะผูกกับบัญชี
+     * @return โปรไฟล์บัญชี
+     */
     public UserProfile approve(UserProfile actor, String uid, Map<String, Object> body) {
         AdminAccess.require(actor); AdminRequests.uid(uid);
         if (body == null || !body.keySet().equals(Set.of("username", "memberId"))
@@ -166,16 +209,35 @@ public class RegistrationService {
         }));
     }
 
+    /**
+     * เรียก googleEmail แล้วส่งผลกลับให้ผู้เรียก
+     *
+     * @param uid รหัสบัญชีผู้ใช้ใน Firebase
+     * @return ข้อความ
+     */
     private String googleEmail(String uid) {
         return googleEmail(googleAccount(uid));
     }
 
+    /**
+     * เรียก Arrays.stream แล้วส่งผลกลับให้ผู้เรียก
+     *
+     * @param user ค่า user ชนิด UserRecord ที่เมธอดรับมา
+     * @return ข้อความ
+     */
     private static String googleEmail(UserRecord user) {
         return Arrays.stream(user.getProviderData()).filter(provider -> "google.com".equals(provider.getProviderId()))
                 .map(provider -> provider.getEmail()).filter(Objects::nonNull).findFirst()
                 .orElseThrow(() -> new AccessDeniedException("Google account required"));
     }
 
+    /**
+     * เรียก InternalEmail.of แล้วส่งผลกลับให้ผู้เรียก
+     *
+     * @param user ค่า user ชนิด UserRecord ที่เมธอดรับมา
+     * @param username ชื่อผู้ใช้สำหรับเข้าสู่ระบบ
+     * @return ผลการตรวจสอบ (true หรือ false)
+     */
     private static boolean passwordReady(UserRecord user, String username) {
         return InternalEmail.of(username).equals(user.getEmail())
                 && Arrays.stream(user.getProviderData()).anyMatch(provider -> "password".equals(provider.getProviderId()));
@@ -184,6 +246,8 @@ public class RegistrationService {
     /**
      * บัญชี Google ของผู้สมัครตอนแอดมินอนุมัติ: ถ้าบัญชีถูกปิด ถูกลบ หรือไม่มี Google แล้ว ต้องตอบ 409
      * ห้ามปล่อย AccessDeniedException (403) ออกไป เพราะหน้าแอดมินจะเข้าใจว่าแอดมินเองเสียสิทธิ์
+     * @param uid รหัสบัญชีผู้ใช้ใน Firebase
+     * @return ค่าชนิด UserRecord
      */
     private UserRecord applicantAccount(String uid) {
         try {
@@ -193,6 +257,12 @@ public class RegistrationService {
         }
     }
 
+    /**
+     * อ่านบัญชี Google ของผู้สมัครจาก Firebase Auth
+     *
+     * @param uid รหัสบัญชีผู้ใช้ใน Firebase
+     * @return ค่าชนิด UserRecord
+     */
     private UserRecord googleAccount(String uid) {
         AdminRequests.uid(uid);
         try {
@@ -207,6 +277,12 @@ public class RegistrationService {
         }
     }
 
+    /**
+     * แปลงเอกสารคำขอสมัครใน Firestore เป็นข้อมูลที่ API ใช้
+     *
+     * @param doc ข้อมูลเอกสารที่อ่านจาก Firestore ที่ส่งเข้าเมธอด
+     * @return ข้อมูลคำขอสมัครและสถานะ
+     */
     private static Registration read(DocumentSnapshot doc) {
         return new Registration(doc.getId(), doc.getString("gameName"), doc.getString("email"), doc.getString("status"), doc.getString("username"));
     }

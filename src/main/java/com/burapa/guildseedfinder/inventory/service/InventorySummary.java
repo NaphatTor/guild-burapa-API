@@ -19,8 +19,15 @@ public final class InventorySummary {
     public static final String COLLECTION = "inventorySummary";
     public static final String DOCUMENT = "current";
 
+    /** สร้าง InventorySummary และเตรียมค่าที่คลาสนี้ใช้ */
     private InventorySummary() {}
 
+    /**
+     * เรียก firestore.collection แล้วส่งผลกลับให้ผู้เรียก
+     *
+     * @param firestore ตัวเชื่อมต่อฐานข้อมูล Firestore
+     * @return ตำแหน่งเอกสารใน Firestore
+     */
     public static DocumentReference reference(Firestore firestore) {
         return firestore.collection(COLLECTION).document(DOCUMENT);
     }
@@ -28,6 +35,10 @@ public final class InventorySummary {
     /**
      * เขียนรายการดอกไม้ของสมาชิกคนเดียวลงสรุป ต้องเรียกใน transaction เดียวกับที่บันทึกคลัง
      * merge จะแทนเฉพาะ members.{memberId} ไม่แตะของคนอื่นและไม่แตะ complete
+     * @param transaction ชุดงาน Firestore ที่อ่านหรือบันทึกข้อมูลร่วมกัน
+     * @param firestore ตัวเชื่อมต่อฐานข้อมูล Firestore
+     * @param memberId รหัสสมาชิก
+     * @param flowerIds รายการรหัสดอกไม้
      */
     public static void recordMember(Transaction transaction, Firestore firestore, String memberId, Collection<String> flowerIds) {
         transaction.set(reference(firestore), Map.of(
@@ -35,7 +46,12 @@ public final class InventorySummary {
                 "updatedAt", FieldValue.serverTimestamp()), SetOptions.merge());
     }
 
-    /** ใช้เมื่อมีการเขียนคลังโดยไม่ผ่าน SeedDao (เช่น migration) ให้สรุปถูกสร้างใหม่ในการอ่านครั้งถัดไป */
+    /**
+     * ใช้เมื่อมีการเขียนคลังโดยไม่ผ่าน SeedDao (เช่น migration) ให้สรุปถูกสร้างใหม่ในการอ่านครั้งถัดไป
+     *
+     * @param transaction ชุดงาน Firestore ที่อ่านหรือบันทึกข้อมูลร่วมกัน
+     * @param firestore ตัวเชื่อมต่อฐานข้อมูล Firestore
+     */
     public static void markStale(Transaction transaction, Firestore firestore) {
         transaction.set(reference(firestore), Map.of("complete", false,
                 "updatedAt", FieldValue.serverTimestamp()), SetOptions.merge());

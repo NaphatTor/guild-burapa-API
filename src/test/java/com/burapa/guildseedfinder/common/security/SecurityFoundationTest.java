@@ -51,15 +51,18 @@ class SecurityFoundationTest {
     @Autowired TestMemberService members;
     @Autowired TestFlowerService flowers;
 
+    /** เตรียมข้อมูลและตัวช่วยก่อนทดสอบแต่ละกรณี */
     @BeforeEach
     void resetProbe() { probe.ready = true; members.fail = false; flowers.fail = false; }
 
+    /** ทดสอบกรณี processHealthIsPublicAndDoesNotNeedFirestore */
     @Test
     void processHealthIsPublicAndDoesNotNeedFirestore() throws Exception {
         probe.ready = false;
         mvc.perform(get("/api/v1/health")).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("UP"));
     }
 
+    /** ทดสอบกรณี readinessReportsDependencyFailureWithoutLeakingDetails */
     @Test
     void readinessReportsDependencyFailureWithoutLeakingDetails() throws Exception {
         mvc.perform(get("/api/v1/health/ready")).andExpect(status().isOk()).andExpect(content().json("{\"status\":\"UP\"}"));
@@ -67,6 +70,7 @@ class SecurityFoundationTest {
         mvc.perform(get("/api/v1/health/ready")).andExpect(status().isServiceUnavailable()).andExpect(content().json("{\"status\":\"DOWN\"}"));
     }
 
+    /** ทดสอบกรณี missingTokenHasJson401AndNoSession */
     @Test
     void missingTokenHasJson401AndNoSession() throws Exception {
         mvc.perform(get("/api/v1/test-secured"))
@@ -76,6 +80,7 @@ class SecurityFoundationTest {
                 .andExpect(jsonPath("$.error.code").value("AUTHENTICATION_REQUIRED"));
     }
 
+    /** ทดสอบกรณี invalidExpiredMalformedAndDuplicatedHeadersAreRejected */
     @Test
     void invalidExpiredMalformedAndDuplicatedHeadersAreRejected() throws Exception {
         for (String header : new String[]{"Bearer invalid", "Bearer expired", "Bearer ", "Basic dXNlcjpwYXNz", "Bearer token extra"}) {
@@ -86,6 +91,7 @@ class SecurityFoundationTest {
                 .andExpect(status().isUnauthorized());
     }
 
+    /** ทดสอบกรณี validTokenProvidesUidAndDoesNotCarryAuthenticationToNextRequest */
     @Test
     void validTokenProvidesUidAndDoesNotCarryAuthenticationToNextRequest() throws Exception {
         mvc.perform(get("/api/v1/test-secured").header("Authorization", "Bearer valid-token"))
@@ -94,6 +100,7 @@ class SecurityFoundationTest {
         mvc.perform(get("/api/v1/test-secured")).andExpect(status().isUnauthorized());
     }
 
+    /** ทดสอบกรณี authMeReturnsVerifiedActiveProfile */
     @Test
     void authMeReturnsVerifiedActiveProfile() throws Exception {
         mvc.perform(get("/api/v1/auth/me").header("Authorization", "Bearer valid-token"))
@@ -105,6 +112,7 @@ class SecurityFoundationTest {
                 .andExpect(jsonPath("$.name").doesNotExist());
     }
 
+    /** ทดสอบกรณี missingAndInactiveProfilesAreDenied */
     @Test
     void missingAndInactiveProfilesAreDenied() throws Exception {
         for (String token : new String[]{"missing-profile-token", "inactive-token"}) {
@@ -113,6 +121,7 @@ class SecurityFoundationTest {
         }
     }
 
+    /** ทดสอบกรณี onboardingRequiresValidTokenButDoesNotGrantInventoryOrAdminRoles */
     @Test
     void onboardingRequiresValidTokenButDoesNotGrantInventoryOrAdminRoles() throws Exception {
         mvc.perform(get("/api/v1/auth/registration")).andExpect(status().isUnauthorized());
@@ -130,12 +139,14 @@ class SecurityFoundationTest {
                 .andExpect(status().isForbidden());
     }
 
+    /** ทดสอบกรณี firestoreFailureReturns503RatherThanEmptyProfile */
     @Test
     void firestoreFailureReturns503RatherThanEmptyProfile() throws Exception {
         mvc.perform(get("/api/v1/auth/me").header("Authorization", "Bearer store-down-token"))
                 .andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.error.code").value("DATA_UNAVAILABLE"));
     }
 
+    /** ทดสอบกรณี adminAreaRequiresAdminRole */
     @Test
     void adminAreaRequiresAdminRole() throws Exception {
         mvc.perform(get("/api/v1/admin/test").header("Authorization", "Bearer valid-token"))
@@ -144,6 +155,7 @@ class SecurityFoundationTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.uid").value("admin-uid"));
     }
 
+    /** ทดสอบกรณี memberAndFlowerListsRequireActiveProfileAndReportDataFailures */
     @Test
     void memberAndFlowerListsRequireActiveProfileAndReportDataFailures() throws Exception {
         mvc.perform(get("/api/v1/members")).andExpect(status().isUnauthorized());
@@ -161,6 +173,7 @@ class SecurityFoundationTest {
                 .andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.error.code").value("DATA_UNAVAILABLE"));
     }
 
+    /** ทดสอบกรณี creatingFlowerUsesVerifiedUidAndRejectsInvalidName */
     @Test
     void creatingFlowerUsesVerifiedUidAndRejectsInvalidName() throws Exception {
         mvc.perform(post("/api/v1/flowers").header("Authorization", "Bearer valid-token")
@@ -174,6 +187,7 @@ class SecurityFoundationTest {
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error.code").value("INVALID_REQUEST"));
     }
 
+    /** ทดสอบกรณี seedWriteEnforcesOwnershipAndVersion */
     @Test
     void seedWriteEnforcesOwnershipAndVersion() throws Exception {
         mvc.perform(get("/api/v1/members/member-1/seeds").header("Authorization", "Bearer valid-token"))
@@ -189,6 +203,7 @@ class SecurityFoundationTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.seedVersion").value(4));
     }
 
+    /** ทดสอบกรณี allowedCorsPreflightSupportsBearerButOtherOriginsAreRejected */
     @Test
     void allowedCorsPreflightSupportsBearerButOtherOriginsAreRejected() throws Exception {
         mvc.perform(options("/api/v1/test-secured").header("Origin", "http://localhost:4201")
@@ -199,6 +214,7 @@ class SecurityFoundationTest {
                 .andExpect(status().isForbidden()).andExpect(header().doesNotExist("Access-Control-Allow-Origin"));
     }
 
+    /** ทดสอบกรณี authenticatedRequestsOutsideApiAreDeniedWithJson403 */
     @Test
     void authenticatedRequestsOutsideApiAreDeniedWithJson403() throws Exception {
         mvc.perform(get("/outside-api").header("Authorization", "Bearer valid-token"))
@@ -210,6 +226,11 @@ class SecurityFoundationTest {
     @Import({SecurityConfiguration.class, FirebaseBearerTokenFilter.class, ApiErrorWriter.class, ApiExceptionHandler.class,
             HealthController.class, AuthController.class, MemberController.class, FlowerController.class, ProbeController.class})
     static class TestApplication {
+        /**
+         * เตรียม ค่าชนิด IdTokenVerifier ให้ Spring นำไปใช้งาน
+         *
+         * @return ค่าชนิด IdTokenVerifier
+         */
         @Bean IdTokenVerifier verifier() {
             return token -> {
                 return switch (token) {
@@ -222,6 +243,11 @@ class SecurityFoundationTest {
                 };
             };
         }
+        /**
+         * เตรียม ค่าชนิด UserProfileResolver ให้ Spring นำไปใช้งาน
+         *
+         * @return ค่าชนิด UserProfileResolver
+         */
         @Bean UserProfileResolver profiles() {
             return uid -> switch (uid) {
                 case "verified-uid" -> new UserProfile(uid, "member1", UserRole.MEMBER, "member-1", true);
@@ -231,21 +257,53 @@ class SecurityFoundationTest {
                 default -> throw new AccessDeniedException("Unknown test profile");
             };
         }
+        /**
+         * เตรียม ค่าชนิด TestProbe ให้ Spring นำไปใช้งาน
+         *
+         * @return ค่าชนิด TestProbe
+         */
         @Bean TestProbe probe() { return new TestProbe(); }
+        /**
+         * เตรียม ค่าชนิด TestMemberService ให้ Spring นำไปใช้งาน
+         *
+         * @return ค่าชนิด TestMemberService
+         */
         @Bean TestMemberService members() { return new TestMemberService(); }
+        /**
+         * เตรียม ค่าชนิด TestFlowerService ให้ Spring นำไปใช้งาน
+         *
+         * @return ค่าชนิด TestFlowerService
+         */
         @Bean TestFlowerService flowers() { return new TestFlowerService(); }
+        /**
+         * เตรียม ค่าชนิด SeedService ให้ Spring นำไปใช้งาน
+         *
+         * @return ค่าชนิด SeedService
+         */
         @Bean SeedService seeds() { return new SeedService(new TestSeedDao()); }
     }
 
     static class TestProbe extends FirestoreProbe {
         boolean ready = true;
+        /** สร้าง TestProbe และเตรียมค่าที่คลาสนี้ใช้ */
         TestProbe() { super(null); }
+        /**
+         * ตรวจว่าใช่หรือไม่ค่าในส่วน Ready
+         *
+         * @return ผลการตรวจสอบ (true หรือ false)
+         */
         @Override public boolean isReady() { return ready; }
     }
 
     static class TestMemberService extends MemberService {
         boolean fail;
+        /** สร้าง TestMemberService และเตรียมค่าที่คลาสนี้ใช้ */
         TestMemberService() { super(null); }
+        /**
+         * อ่านรายการค่าในส่วน Active
+         *
+         * @return รายการข้อมูลสรุปของสมาชิก
+         */
         @Override public List<MemberSummary> listActive() {
             if (fail) throw new DataUnavailableException();
             return List.of(new MemberSummary("member-1", "Member One", null, true, 0));
@@ -254,11 +312,24 @@ class SecurityFoundationTest {
 
     static class TestFlowerService extends FlowerService {
         boolean fail;
+        /** สร้าง TestFlowerService และเตรียมค่าที่คลาสนี้ใช้ */
         TestFlowerService() { super(null); }
+        /**
+         * อ่านรายการค่าในส่วน Active
+         *
+         * @return รายการข้อมูลสรุปดอกไม้
+         */
         @Override public List<FlowerSummary> listActive() {
             if (fail) throw new DataUnavailableException();
             return List.of(new FlowerSummary("flower-1", "Flower One", "flower one", true));
         }
+        /**
+         * ส่งผลจาก create กลับให้ส่วนที่เรียกใช้
+         *
+         * @param name ชื่อที่จะนำไปใช้
+         * @param uid รหัสบัญชีผู้ใช้ใน Firebase
+         * @return ข้อมูลสรุปดอกไม้
+         */
         @Override public FlowerSummary create(String name, String uid) {
             String normalized = FlowerName.normalize(name);
             if (!"verified-uid".equals(uid)) throw new AssertionError("Unexpected UID");
@@ -267,10 +338,25 @@ class SecurityFoundationTest {
     }
 
     static class TestSeedDao extends SeedDao {
+        /** สร้าง TestSeedDao และเตรียมค่าที่คลาสนี้ใช้ */
         TestSeedDao() { super(null); }
+        /**
+         * ส่งผลจาก load กลับให้ส่วนที่เรียกใช้
+         *
+         * @param memberId รหัสสมาชิก
+         * @return รายการดอกไม้ของสมาชิกพร้อมเลขเวอร์ชัน
+         */
         @Override public SeedInventory load(String memberId) {
             return new SeedInventory(memberId, 3, List.of("flower-1"));
         }
+        /**
+         * ส่งผลจาก save กลับให้ส่วนที่เรียกใช้
+         *
+         * @param memberId รหัสสมาชิก
+         * @param expectedVersion เลขเวอร์ชันที่หน้าเว็บอ่านมาก่อนเริ่มแก้ไข
+         * @param flowerIds รายการรหัสดอกไม้
+         * @return รายการดอกไม้ของสมาชิกพร้อมเลขเวอร์ชัน
+         */
         @Override public SeedInventory save(String memberId, long expectedVersion, List<String> flowerIds) {
             if (expectedVersion != 3) throw new ConflictException();
             return new SeedInventory(memberId, 4, flowerIds);
@@ -279,15 +365,39 @@ class SecurityFoundationTest {
 
     @RestController
     static class ProbeController {
+        /**
+         * จัดการคำขอ HTTP ที่เข้ามายังเมธอด registration
+         *
+         * @param principal ตัวแทนบัญชีผู้ใช้ที่ผ่านการยืนยันตัวตน
+         * @return ข้อมูลที่จับคู่คีย์กับค่าตามชนิด {@code Map<String, String>}
+         */
         @GetMapping("/api/v1/auth/registration")
         Map<String, String> registration(Principal principal) { return Map.of("uid", principal.getName()); }
 
+        /**
+         * จัดการคำขอ HTTP ที่เข้ามายังเมธอด register
+         *
+         * @param principal ตัวแทนบัญชีผู้ใช้ที่ผ่านการยืนยันตัวตน
+         * @return ข้อมูลที่จับคู่คีย์กับค่าตามชนิด {@code Map<String, String>}
+         */
         @PostMapping("/api/v1/auth/registration")
         Map<String, String> register(Principal principal) { return Map.of("uid", principal.getName()); }
 
+        /**
+         * จัดการคำขอ HTTP ที่เข้ามายังเมธอด secured
+         *
+         * @param principal ตัวแทนบัญชีผู้ใช้ที่ผ่านการยืนยันตัวตน
+         * @return ข้อมูลที่จับคู่คีย์กับค่าตามชนิด {@code Map<String, String>}
+         */
         @GetMapping("/api/v1/test-secured")
         Map<String, String> secured(Principal principal) { return Map.of("uid", principal.getName()); }
 
+        /**
+         * จัดการคำขอ HTTP ที่เข้ามายังเมธอด admin
+         *
+         * @param principal ตัวแทนบัญชีผู้ใช้ที่ผ่านการยืนยันตัวตน
+         * @return ข้อมูลที่จับคู่คีย์กับค่าตามชนิด {@code Map<String, String>}
+         */
         @GetMapping("/api/v1/admin/test")
         Map<String, String> admin(Principal principal) { return Map.of("uid", principal.getName()); }
     }

@@ -8,6 +8,11 @@ public final class InternalEmail {
     /** utility class ไม่ให้สร้าง instance */
     private InternalEmail() {}
 
-    /** อีเมลภายในของชื่อผู้ใช้ */
+    /**
+     * อีเมลภายในของชื่อผู้ใช้
+     *
+     * @param username ชื่อผู้ใช้สำหรับเข้าสู่ระบบ
+     * @return ข้อความ
+     */
     public static String of(String username) { return username + "@" + DOMAIN; }
 }

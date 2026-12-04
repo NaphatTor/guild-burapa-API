@@ -19,6 +19,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
 
 class AdminRequestsTest {
+    /** ทดสอบกรณี normalizesUsernameAndPreservesPassword */
     @Test
     void normalizesUsernameAndPreservesPassword() {
         AdminRequests.AccountCreate request = AdminRequests.accountCreate(Map.of("username", "  Muffin  ", "temporaryPassword", " pass12 ",
@@ -29,6 +30,7 @@ class AdminRequestsTest {
         assertFalse(request.toString().contains(request.temporaryPassword()));
     }
 
+    /** ทดสอบกรณี rejectsInvalidUsernamePasswordRoleAndUnmappedMember */
     @Test
     void rejectsInvalidUsernamePasswordRoleAndUnmappedMember() {
         for (String username : new String[]{"ab", "a@b", "a/b", "a b", "a".repeat(51)}) {
@@ -47,6 +49,7 @@ class AdminRequestsTest {
         assertNull(AdminRequests.accountCreate(body).memberId());
     }
 
+    /** ทดสอบกรณี acceptsPasswordBoundariesAndRejectsUnknownFieldsOrWrongTypes */
     @Test
     void acceptsPasswordBoundariesAndRejectsUnknownFieldsOrWrongTypes() {
         Map<String,Object> body = validAccount(); body.put("temporaryPassword", "123456");
@@ -60,6 +63,7 @@ class AdminRequestsTest {
         assertThrows(InvalidRequestException.class, () -> AdminRequests.accountPatch(Map.of()));
     }
 
+    /** ทดสอบกรณี accountPatchPreservesUnspecifiedMappingAndRefusesRename */
     @Test
     void accountPatchPreservesUnspecifiedMappingAndRefusesRename() {
         UserProfile current = new UserProfile("u", "member1", UserRole.MEMBER, "member-1", true);
@@ -73,6 +77,7 @@ class AdminRequestsTest {
         assertNull(AdminRequests.merge(current, AdminRequests.accountPatch(clear)).memberId());
     }
 
+    /** ทดสอบกรณี memberValidationTrimsNamesSupportsNullableNicknameAndProtectsSeedVersion */
     @Test
     void memberValidationTrimsNamesSupportsNullableNicknameAndProtectsSeedVersion() {
         AdminRequests.MemberCreate created = AdminRequests.memberCreate(Map.of("gameName", "  Player  ", "nickname", "  Nick  "));
@@ -86,6 +91,7 @@ class AdminRequestsTest {
         assertFalse(AdminRequests.memberPatch(Map.of("active", false)).nicknamePresent());
     }
 
+    /** ทดสอบกรณี unicodeWhitespaceNameIsRefusedSoTheReadSideNeverSeesABlankGameName */
     @Test
     void unicodeWhitespaceNameIsRefusedSoTheReadSideNeverSeesABlankGameName() {
         // Characters are built from code points so no invisible or control character lives in this source file.
@@ -100,6 +106,7 @@ class AdminRequestsTest {
         assertNull(AdminRequests.memberCreate(Map.of("gameName", "Player", "nickname", ideographic)).nickname());
     }
 
+    /** ทดสอบกรณี namesAreCountedInCharactersNotUtf16UnitsAndReservedIdsAreRefused */
     @Test
     void namesAreCountedInCharactersNotUtf16UnitsAndReservedIdsAreRefused() {
         String emoji = new StringBuilder().appendCodePoint(0x1F338).toString();
@@ -110,6 +117,7 @@ class AdminRequestsTest {
         assertEquals("member-1", AdminRequests.memberId("member-1"));
     }
 
+    /** ทดสอบกรณี pathValidationRefusesMalformedDocumentIds */
     @Test
     void pathValidationRefusesMalformedDocumentIds() {
         for (String path : new String[]{"../x", "/", ".", "..", ""}) {
@@ -118,6 +126,11 @@ class AdminRequestsTest {
         }
     }
 
+    /**
+     * ส่งผลจาก validAccount กลับให้ส่วนที่เรียกใช้
+     *
+     * @return ข้อมูลที่จับคู่คีย์กับค่าตามชนิด {@code Map<String, Object>}
+     */
     private static Map<String, Object> validAccount() {
         return new HashMap<>(Map.of("username", "member1", "temporaryPassword", "test123", "role", "MEMBER", "memberId", "member-1"));
     }

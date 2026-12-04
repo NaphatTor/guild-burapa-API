@@ -55,26 +55,43 @@ public class PerformanceDao {
 
     private final Firestore firestore;
 
-    /** รับ Firestore มาใช้งาน (dependency injection) */
+    /**
+     * รับ Firestore มาใช้งาน (dependency injection)
+     *
+     * @param firestore ตัวเชื่อมต่อฐานข้อมูล Firestore
+     */
     public PerformanceDao(Firestore firestore) { this.firestore = firestore; }
 
     // ---------- reads ----------
 
-    /** อ่านคะแนนเกณฑ์ผ่านจาก settings ถ้ายังไม่มีเอกสารใช้ค่าเริ่มต้น */
+    /**
+     * อ่านคะแนนเกณฑ์ผ่านจาก settings ถ้ายังไม่มีเอกสารใช้ค่าเริ่มต้น
+     *
+     * @return จำนวนเต็ม
+     */
     public int threshold() {
         DocumentSnapshot document = PerformanceFirestore.await(settings().get(), READ_SECONDS);
         if (!document.exists()) return PerformanceRequests.DEFAULT_THRESHOLD;
         return wholeNumber(document.get("passThreshold"), 0, PerformanceRequests.MAX_SCORE);
     }
 
-    /** อ่านรอบทั้งหมดแล้วเรียงตามเลขรอบจากน้อยไปมาก */
+    /**
+     * อ่านรอบทั้งหมดแล้วเรียงตามเลขรอบจากน้อยไปมาก
+     *
+     * @return รายการข้อมูลรอบการแข่งขัน
+     */
     public List<CompetitionRound> rounds() {
         List<QueryDocumentSnapshot> documents = PerformanceFirestore.await(firestore.collection(ROUNDS).get(), READ_SECONDS).getDocuments();
         return documents.stream().map(PerformanceDao::round)
                 .sorted(Comparator.comparingInt(CompetitionRound::roundNo)).toList();
     }
 
-    /** อ่านคะแนนของรอบที่ระบุ แบ่งอ่านทีละไม่เกิน 30 รอบตามข้อจำกัดของ Firestore */
+    /**
+     * อ่านคะแนนของรอบที่ระบุ แบ่งอ่านทีละไม่เกิน 30 รอบตามข้อจำกัดของ Firestore
+     *
+     * @param roundNos ค่า roundNos ชนิด {@code List<Integer>} ที่เมธอดรับมา
+     * @return รายการค่าชนิด ScoreEntry
+     */
     public List<ScoreEntry> scoresForRounds(List<Integer> roundNos) {
         ArrayList<ScoreEntry> result = new ArrayList<ScoreEntry>();
         // Firestore "in" accepts at most 30 values, so long windows are read in chunks.
@@ -86,14 +103,23 @@ public class PerformanceDao {
         return result;
     }
 
-    /** อ่านคะแนนทุกรอบของสมาชิกหนึ่งคน */
+    /**
+     * อ่านคะแนนทุกรอบของสมาชิกหนึ่งคน
+     *
+     * @param memberId รหัสสมาชิก
+     * @return รายการค่าชนิด ScoreEntry
+     */
     public List<ScoreEntry> scoresForMember(String memberId) {
         List<QueryDocumentSnapshot> documents = PerformanceFirestore.await(firestore.collection(SCORES).whereEqualTo("memberId", memberId).get(),
                 READ_SECONDS).getDocuments();
         return documents.stream().map(PerformanceDao::score).toList();
     }
 
-    /** อ่านยอดบริจาคล่าสุดของทุกคน คืนเป็น Map ตาม memberId */
+    /**
+     * อ่านยอดบริจาคล่าสุดของทุกคน คืนเป็น Map ตาม memberId
+     *
+     * @return ข้อมูลที่จับคู่คีย์กับค่าตามชนิด {@code Map<String, DonationRecord>}
+     */
     public Map<String, DonationRecord> latestDonations() {
         List<QueryDocumentSnapshot> documents = PerformanceFirestore.await(firestore.collection(DONATIONS).get(), READ_SECONDS).getDocuments();
         HashMap<String,DonationRecord> result = new HashMap<String, DonationRecord>();
@@ -101,7 +127,12 @@ public class PerformanceDao {
         return result;
     }
 
-    /** อ่านยอดล่าสุดและประวัติการอัปเดตของสมาชิก เรียงใหม่ไปเก่า */
+    /**
+     * อ่านยอดล่าสุดและประวัติการอัปเดตของสมาชิก เรียงใหม่ไปเก่า
+     *
+     * @param memberId รหัสสมาชิก
+     * @return ประวัติยอดบริจาค
+     */
     public DonationHistory donationHistory(String memberId) {
         DocumentSnapshot latestDocument = PerformanceFirestore.await(firestore.collection(DONATIONS).document(memberId).get(), READ_SECONDS);
         DonationRecord latest = latestDocument.exists() ? donation(latestDocument) : null;
@@ -112,7 +143,12 @@ public class PerformanceDao {
         return new DonationHistory(memberId, latest, updates);
     }
 
-    /** True when {@code members/{memberId}} exists and is active. Used to hide members who have left. */
+    /**
+     * True when {@code members/{memberId}} exists and is active. Used to hide members who have left.
+     *
+     * @param memberId รหัสสมาชิก
+     * @return ผลการตรวจสอบ (true หรือ false)
+     */
     public boolean memberIsActive(String memberId) {
         DocumentSnapshot document = PerformanceFirestore.await(member(memberId).get(), READ_SECONDS);
         return document.exists() && Boolean.TRUE.equals(document.get("active"));
@@ -120,7 +156,13 @@ public class PerformanceDao {
 
     // ---------- writes (ADMIN only, enforced by the service) ----------
 
-    /** สร้างเอกสารรอบใหม่ใน transaction ถ้ามีเลขรอบนี้อยู่แล้วโยน ConflictException */
+    /**
+     * สร้างเอกสารรอบใหม่ใน transaction ถ้ามีเลขรอบนี้อยู่แล้วโยน ConflictException
+     *
+     * @param round ข้อมูลรอบการแข่งขัน ที่ส่งเข้าเมธอด
+     * @param actorUid ค่า actorUid ชนิด String ที่เมธอดรับมา
+     * @return ข้อมูลรอบการแข่งขัน
+     */
     public CompetitionRound createRound(CompetitionRound round, String actorUid) {
         DocumentReference reference = firestore.collection(ROUNDS).document(Integer.toString(round.roundNo()));
         return PerformanceFirestore.await(firestore.runTransaction(transaction -> {
@@ -136,7 +178,14 @@ public class PerformanceDao {
         }), WRITE_SECONDS);
     }
 
-    /** แก้วันที่ของรอบใน transaction ถ้าไม่มีรอบนี้โยน ResourceNotFoundException */
+    /**
+     * แก้วันที่ของรอบใน transaction ถ้าไม่มีรอบนี้โยน ResourceNotFoundException
+     *
+     * @param roundNo เลขรอบการแข่งขัน
+     * @param date ค่า date ชนิด String ที่เมธอดรับมา
+     * @param actorUid ค่า actorUid ชนิด String ที่เมธอดรับมา
+     * @return ข้อมูลรอบการแข่งขัน
+     */
     public CompetitionRound updateRoundDate(int roundNo, String date, String actorUid) {
         DocumentReference reference = firestore.collection(ROUNDS).document(Integer.toString(roundNo));
         return PerformanceFirestore.await(firestore.runTransaction(transaction -> {
@@ -146,7 +195,13 @@ public class PerformanceDao {
         }), WRITE_SECONDS);
     }
 
-    /** เหมือน saveScores แบบมีชื่อผู้แก้ ใช้ uid เป็นชื่อ (สำหรับ importer ที่ไม่มีบัญชีผู้ใช้) */
+    /**
+     * เหมือน saveScores แบบมีชื่อผู้แก้ ใช้ uid เป็นชื่อ (สำหรับ importer ที่ไม่มีบัญชีผู้ใช้)
+     *
+     * @param roundNo เลขรอบการแข่งขัน
+     * @param entries ค่า entries ชนิด {@code List<PerformanceRequests.ScoreWrite>} ที่เมธอดรับมา
+     * @param actorUid ค่า actorUid ชนิด String ที่เมธอดรับมา
+     */
     public void saveScores(int roundNo, List<PerformanceRequests.ScoreWrite> entries, String actorUid) {
         saveScores(roundNo, entries, actorUid, actorUid);
     }
@@ -156,6 +211,10 @@ public class PerformanceDao {
      * Each real change also writes one {@code competitionScoreHistory} document in the same transaction, so a score and its
      * history entry are never stored apart. An entry equal to what is stored (or clearing an unrecorded member) writes
      * nothing at all, neither the score nor history.
+     * @param roundNo เลขรอบการแข่งขัน
+     * @param entries ค่า entries ชนิด {@code List<PerformanceRequests.ScoreWrite>} ที่เมธอดรับมา
+     * @param actorUid ค่า actorUid ชนิด String ที่เมธอดรับมา
+     * @param actorName ค่า actorName ชนิด String ที่เมธอดรับมา
      */
     public void saveScores(int roundNo, List<PerformanceRequests.ScoreWrite> entries, String actorUid, String actorName) {
         DocumentReference roundReference = firestore.collection(ROUNDS).document(Integer.toString(roundNo));
@@ -210,7 +269,12 @@ public class PerformanceDao {
         }), WRITE_SECONDS);
     }
 
-    /** ประวัติการแก้คะแนนของรอบนั้น ใหม่สุดก่อน (เรียงในหน่วยความจำ เพื่อไม่ต้องใช้ composite index) */
+    /**
+     * ประวัติการแก้คะแนนของรอบนั้น ใหม่สุดก่อน (เรียงในหน่วยความจำ เพื่อไม่ต้องใช้ composite index)
+     *
+     * @param roundNo เลขรอบการแข่งขัน
+     * @return รายการรายการแก้คะแนน
+     */
     public List<ScoreHistoryEntry> scoreHistory(int roundNo) {
         List<QueryDocumentSnapshot> documents = PerformanceFirestore.await(
                 firestore.collection(HISTORY).whereEqualTo("roundNo", roundNo).get(), READ_SECONDS).getDocuments();
@@ -223,7 +287,14 @@ public class PerformanceDao {
                 .map(Sortable::entry).toList();
     }
 
-    /** Stores one cumulative snapshot in the history and moves "latest" only when the snapshot is not older. */
+    /**
+     * Stores one cumulative snapshot in the history and moves "latest" only when the snapshot is not older.
+     *
+     * @param memberId รหัสสมาชิก
+     * @param incoming ข้อมูลยอดบริจาคที่บันทึก ที่ส่งเข้าเมธอด
+     * @param actorUid ค่า actorUid ชนิด String ที่เมธอดรับมา
+     * @return ข้อมูลยอดบริจาคที่บันทึก
+     */
     public DonationRecord addDonation(String memberId, DonationRecord incoming, String actorUid) {
         return storeDonation(memberId, incoming, actorUid, false);
     }
@@ -231,12 +302,24 @@ public class PerformanceDao {
     /**
      * Import path: one deterministic history document per date ({@code import-yyyy-MM-dd}), so rerunning an import
      * rewrites the same snapshot instead of adding a second one. Latest still follows {@link DonationLatest}.
+     * @param memberId รหัสสมาชิก
+     * @param incoming ข้อมูลยอดบริจาคที่บันทึก ที่ส่งเข้าเมธอด
+     * @param actorUid ค่า actorUid ชนิด String ที่เมธอดรับมา
+     * @return ข้อมูลยอดบริจาคที่บันทึก
      */
     public DonationRecord importDonation(String memberId, DonationRecord incoming, String actorUid) {
         return storeDonation(memberId, incoming, actorUid, true);
     }
 
-    /** The two entry points differ only in how the history document is named (random for a manual entry, per date for an import). */
+    /**
+     * The two entry points differ only in how the history document is named (random for a manual entry, per date for an import).
+     *
+     * @param memberId รหัสสมาชิก
+     * @param incoming ข้อมูลยอดบริจาคที่บันทึก ที่ส่งเข้าเมธอด
+     * @param actorUid ค่า actorUid ชนิด String ที่เมธอดรับมา
+     * @param importing ค่า importing ชนิด boolean ที่เมธอดรับมา
+     * @return ข้อมูลยอดบริจาคที่บันทึก
+     */
     private DonationRecord storeDonation(String memberId, DonationRecord incoming, String actorUid, boolean importing) {
         DocumentReference latestReference = firestore.collection(DONATIONS).document(memberId);
         DocumentReference memberReference = member(memberId);
@@ -267,13 +350,24 @@ public class PerformanceDao {
         }), WRITE_SECONDS);
     }
 
-    /** Reads one round, or null when it does not exist. */
+    /**
+     * Reads one round, or null when it does not exist.
+     *
+     * @param roundNo เลขรอบการแข่งขัน
+     * @return ข้อมูลรอบการแข่งขัน
+     */
     public CompetitionRound round(int roundNo) {
         DocumentSnapshot document = PerformanceFirestore.await(firestore.collection(ROUNDS).document(Integer.toString(roundNo)).get(), READ_SECONDS);
         return document.exists() ? round(document) : null;
     }
 
-    /** บันทึกคะแนนเกณฑ์ผ่านลง settings แล้วคืนค่าที่บันทึก */
+    /**
+     * บันทึกคะแนนเกณฑ์ผ่านลง settings แล้วคืนค่าที่บันทึก
+     *
+     * @param value ค่า value ชนิด int ที่เมธอดรับมา
+     * @param actorUid ค่า actorUid ชนิด String ที่เมธอดรับมา
+     * @return จำนวนเต็ม
+     */
     public int saveThreshold(int value, String actorUid) {
         PerformanceFirestore.await(settings().set(Map.of("passThreshold", value, "updatedAt", FieldValue.serverTimestamp(),
                 "updatedBy", actorUid)), WRITE_SECONDS);
@@ -282,16 +376,36 @@ public class PerformanceDao {
 
     // ---------- mapping ----------
 
-    /** คืนอ้างอิงเอกสาร settings/performance */
+    /**
+     * คืนอ้างอิงเอกสาร settings/performance
+     *
+     * @return ตำแหน่งเอกสารใน Firestore
+     */
     private DocumentReference settings() { return firestore.collection(SETTINGS).document(SETTINGS_DOC); }
-    /** คืนอ้างอิงเอกสารคะแนน {roundNo}_{memberId} */
+    /**
+     * คืนอ้างอิงเอกสารคะแนน {roundNo}_{memberId}
+     *
+     * @param roundNo เลขรอบการแข่งขัน
+     * @param memberId รหัสสมาชิก
+     * @return ตำแหน่งเอกสารใน Firestore
+     */
     private DocumentReference scoreReference(int roundNo, String memberId) {
         return firestore.collection(SCORES).document(roundNo + "_" + memberId);
     }
-    /** คืนอ้างอิงเอกสารสมาชิกตาม memberId */
+    /**
+     * คืนอ้างอิงเอกสารสมาชิกตาม memberId
+     *
+     * @param memberId รหัสสมาชิก
+     * @return ตำแหน่งเอกสารใน Firestore
+     */
     private DocumentReference member(String memberId) { return firestore.collection("members").document(memberId); }
 
-    /** แปลงเอกสาร Firestore เป็น CompetitionRound ถ้าข้อมูลผิดรูปแบบโยน DATA_UNAVAILABLE */
+    /**
+     * แปลงเอกสาร Firestore เป็น CompetitionRound ถ้าข้อมูลผิดรูปแบบโยน DATA_UNAVAILABLE
+     *
+     * @param document เอกสารที่ใช้เป็นข้อมูลต้นทาง
+     * @return ข้อมูลรอบการแข่งขัน
+     */
     static CompetitionRound round(DocumentSnapshot document) {
         int roundNo = wholeNumber(document.get("roundNo"), 1, PerformanceRequests.MAX_ROUND_NO);
         if (!document.getId().equals(Integer.toString(roundNo)) || !(document.get("date") instanceof String date))
@@ -299,7 +413,12 @@ public class PerformanceDao {
         return new CompetitionRound(roundNo, safeDate(date));
     }
 
-    /** แปลงเอกสาร Firestore เป็น ScoreEntry ตรวจ kind กับ score ให้สอดคล้อง ผิดโยน DATA_UNAVAILABLE */
+    /**
+     * แปลงเอกสาร Firestore เป็น ScoreEntry ตรวจ kind กับ score ให้สอดคล้อง ผิดโยน DATA_UNAVAILABLE
+     *
+     * @param document เอกสารที่ใช้เป็นข้อมูลต้นทาง
+     * @return ค่าชนิด ScoreEntry
+     */
     static ScoreEntry score(DocumentSnapshot document) {
         int roundNo = wholeNumber(document.get("roundNo"), 1, PerformanceRequests.MAX_ROUND_NO);
         if (!(document.get("memberId") instanceof String memberId) || !(document.get("kind") instanceof String kindText))
@@ -316,6 +435,8 @@ public class PerformanceDao {
 
     /**
      * ค่าที่เก็บอยู่ก่อนแก้ ถ้าเอกสารเดิมอ่านไม่ได้ (ข้อมูลเก่าเสีย) ยังให้แก้ทับได้ และบันทึกค่าก่อนเป็น kind ว่าง (ไม่ทราบ)
+     * @param document เอกสารที่ใช้เป็นข้อมูลต้นทาง
+     * @return ค่าชนิด ScoreValue
      */
     private static ScoreValue storedValue(DocumentSnapshot document) {
         try {
@@ -326,7 +447,12 @@ public class PerformanceDao {
         }
     }
 
-    /** แปลงเอกสารประวัติเป็น ScoreHistoryEntry ถ้าข้อมูลผิดรูปแบบโยน DATA_UNAVAILABLE */
+    /**
+     * แปลงเอกสารประวัติเป็น ScoreHistoryEntry ถ้าข้อมูลผิดรูปแบบโยน DATA_UNAVAILABLE
+     *
+     * @param document เอกสารที่ใช้เป็นข้อมูลต้นทาง
+     * @return รายการแก้คะแนน
+     */
     static ScoreHistoryEntry history(DocumentSnapshot document) {
         int roundNo = wholeNumber(document.get("roundNo"), 1, PerformanceRequests.MAX_ROUND_NO);
         if (!(document.get("memberId") instanceof String memberId) || !(document.get("actorUid") instanceof String actorUid)
@@ -344,7 +470,14 @@ public class PerformanceDao {
                 historyValue(document.get("afterKind"), document.get("afterScore"), action != ScoreChangeAction.CLEAR));
     }
 
-    /** ค่าก่อน/หลังในประวัติ: present=false คือ "ยังไม่บันทึก" (null), kind อ่านไม่ได้ = ไม่ทราบ */
+    /**
+     * ค่าก่อน/หลังในประวัติ: present=false คือ "ยังไม่บันทึก" (null), kind อ่านไม่ได้ = ไม่ทราบ
+     *
+     * @param kindValue ค่า kindValue ชนิด Object ที่เมธอดรับมา
+     * @param scoreValue ค่า scoreValue ชนิด Object ที่เมธอดรับมา
+     * @param present ค่า present ชนิด boolean ที่เมธอดรับมา
+     * @return ค่าชนิด ScoreValue
+     */
     private static ScoreValue historyValue(Object kindValue, Object scoreValue, boolean present) {
         if (!present) return null;
         ScoreKind kind = null;
@@ -356,7 +489,12 @@ public class PerformanceDao {
         return new ScoreValue(kind, score);
     }
 
-    /** แปลงเอกสาร Firestore เป็น DonationRecord ถ้าข้อมูลผิดรูปแบบโยน DATA_UNAVAILABLE */
+    /**
+     * แปลงเอกสาร Firestore เป็น DonationRecord ถ้าข้อมูลผิดรูปแบบโยน DATA_UNAVAILABLE
+     *
+     * @param document เอกสารที่ใช้เป็นข้อมูลต้นทาง
+     * @return ข้อมูลยอดบริจาคที่บันทึก
+     */
     static DonationRecord donation(DocumentSnapshot document) {
         Object total = document.get("total");
         if (!(total instanceof Number number) || number.doubleValue() != Math.rint(number.doubleValue())
@@ -366,13 +504,25 @@ public class PerformanceDao {
         return new DonationRecord(number.longValue(), safeDate(recordedOn));
     }
 
-    /** ตรวจวันที่ ถ้าไม่ถูกต้องให้โยน DATA_UNAVAILABLE (ข้อมูลที่เก็บไว้เสีย) */
+    /**
+     * ตรวจวันที่ ถ้าไม่ถูกต้องให้โยน DATA_UNAVAILABLE (ข้อมูลที่เก็บไว้เสีย)
+     *
+     * @param value ค่า value ชนิด String ที่เมธอดรับมา
+     * @return ข้อความ
+     */
     private static String safeDate(String value) {
         try { return PerformanceRequests.date(value); }
         catch (InvalidRequestException exception) { throw new DataUnavailableException(); }
     }
 
-    /** แปลงค่าที่อ่านจาก Firestore เป็น int ในช่วง min ถึง max ถ้าไม่ผ่านโยน DATA_UNAVAILABLE */
+    /**
+     * แปลงค่าที่อ่านจาก Firestore เป็น int ในช่วง min ถึง max ถ้าไม่ผ่านโยน DATA_UNAVAILABLE
+     *
+     * @param value ค่า value ชนิด Object ที่เมธอดรับมา
+     * @param min ค่า min ชนิด int ที่เมธอดรับมา
+     * @param max ค่า max ชนิด int ที่เมธอดรับมา
+     * @return จำนวนเต็ม
+     */
     private static int wholeNumber(Object value, int min, int max) {
         if (!(value instanceof Number number) || number.doubleValue() != Math.rint(number.doubleValue())
                 || number.longValue() < min || number.longValue() > max)

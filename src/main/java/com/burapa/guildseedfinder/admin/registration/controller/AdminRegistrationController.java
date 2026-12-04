@@ -16,18 +16,43 @@ import java.util.Map;
 @RequestMapping("/api/v1/admin/registrations")
 public class AdminRegistrationController {
     private final RegistrationService registrations;
+    /**
+     * สร้าง AdminRegistrationController และเตรียมค่าที่คลาสนี้ใช้
+     *
+     * @param registrations ตัวช่วย RegistrationService ที่เมธอดนี้เรียกใช้
+     */
     public AdminRegistrationController(RegistrationService registrations) { this.registrations = registrations; }
 
+    /**
+     * อ่านรายการคำขอสมัครที่รอให้แอดมินตรวจ
+     *
+     * @param auth ข้อมูลยืนยันตัวตนที่ Spring เตรียมให้ ใช้อ่านบัญชีที่ส่งคำขอ
+     * @return รายการข้อมูลคำขอสมัครและสถานะ
+     */
     @GetMapping
     public List<RegistrationService.Registration> pending(Authentication auth) {
         return registrations.pending((UserProfile) auth.getPrincipal());
     }
 
+    /**
+     * อนุมัติคำขอสมัครและเชื่อมบัญชีกับสมาชิก
+     *
+     * @param auth ข้อมูลยืนยันตัวตนที่ Spring เตรียมให้ ใช้อ่านบัญชีที่ส่งคำขอ
+     * @param uid รหัสบัญชีผู้ใช้ใน Firebaseจากเส้นทาง URL
+     * @param body ข้อมูล JSON จากคำขอ ได้แก่ ชื่อผู้ใช้ (username) และรหัสสมาชิก (memberId) ที่จะผูกกับบัญชี
+     * @return โปรไฟล์บัญชี
+     */
     @PostMapping("/{uid}/approve")
     public UserProfile approve(Authentication auth, @PathVariable String uid, @RequestBody Map<String, Object> body) {
         return registrations.approve((UserProfile) auth.getPrincipal(), uid, body);
     }
 
+    /**
+     * ปฏิเสธคำขอสมัครของบัญชีที่ระบุ
+     *
+     * @param auth ข้อมูลยืนยันตัวตนที่ Spring เตรียมให้ ใช้อ่านบัญชีที่ส่งคำขอ
+     * @param uid รหัสบัญชีผู้ใช้ใน Firebaseจากเส้นทาง URL
+     */
     @PostMapping("/{uid}/reject")
     public void reject(Authentication auth, @PathVariable String uid) {
         registrations.reject((UserProfile) auth.getPrincipal(), uid);

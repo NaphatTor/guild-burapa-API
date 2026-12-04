@@ -54,6 +54,13 @@ class TransactionEmulatorTest {
     static final UserProfile ADMIN = new UserProfile("transaction-fixture-admin", "fixture.admin", UserRole.ADMIN, null, true);
     static final String PROJECT = "burapa-ed6dd";
 
+    /**
+     * ตรวจว่ามีหรือใช้ได้ค่าในส่วน Target
+     *
+     * @param firestore ตัวเชื่อมต่อฐานข้อมูล Firestore
+     * @param authentication ข้อมูลยืนยันตัวตนที่ Spring เตรียมให้
+     * @param credential ค่า credential ชนิด String ที่เมธอดรับมา
+     */
     static void requireTarget(String firestore, String authentication, String credential) {
         if (!"127.0.0.1:8083".equals(firestore) || !"127.0.0.1:9098".equals(authentication)
                 || (credential != null && !credential.isBlank()))
@@ -72,24 +79,54 @@ class TransactionEmulatorTest {
         if (db != null) db.close();
         if (app != null) app.delete();
     }
+    /**
+     * ส่งผลจาก unique กลับให้ส่วนที่เรียกใช้
+     *
+     * @return ข้อความ
+     */
     static String unique() { return "transaction-" + UUID.randomUUID(); }
+    /**
+     * ส่งผลจาก member กลับให้ส่วนที่เรียกใช้
+     *
+     * @return ข้อความ
+     */
     static String member() throws Exception {
         String id = unique();
         db.collection("members").document(id).create(Map.of("gameName", "Synthetic transaction fixture",
                 "active", true, "seedVersion", 0L)).get(10, TimeUnit.SECONDS);
         return id;
     }
+    /**
+     * เรียก MockMvcBuilders.standaloneSetup แล้วส่งผลกลับให้ผู้เรียก
+     *
+     * @return ค่าชนิด MockMvc
+     */
     static MockMvc http() {
         return MockMvcBuilders.standaloneSetup(
                 new MemberController(new MemberService(new MemberDao(db)), new SeedService(new SeedDao(db))),
                 new FlowerController(new FlowerService(new FlowerDao(db))))
                 .setControllerAdvice(new ApiExceptionHandler(new ApiErrorWriter())).build();
     }
+    /**
+     * เรียก mvc.perform แล้วส่งผลกลับให้ผู้เรียก
+     *
+     * @param mvc ค่า mvc ชนิด MockMvc ที่เมธอดรับมา
+     * @param member ค่า member ชนิด String ที่เมธอดรับมา
+     * @param flower ค่า flower ชนิด String ที่เมธอดรับมา
+     * @return ค่าชนิด MvcResult
+     */
     static MvcResult writeSeeds(MockMvc mvc, String member, String flower) throws Exception {
         return mvc.perform(put("/api/v1/members/" + member + "/seeds")
                 .principal(UsernamePasswordAuthenticationToken.authenticated(ADMIN, null, List.of()))
                 .contentType("application/json").content("{\"expectedVersion\":0,\"flowerIds\":[\"" + flower + "\"]}" )).andReturn();
     }
+    /**
+     * เรียก call.call แล้วส่งผลกลับให้ผู้เรียก
+     *
+     * @param first ค่า first ชนิด {@code Callable<T>} ที่เมธอดรับมา
+     * @param second ค่า second ชนิด {@code Callable<T>} ที่เมธอดรับมา
+     * @return รายการค่าชนิด T
+     */
     static <T> List<T> concurrently(Callable<T> first, Callable<T> second) throws Exception {
         try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
             CountDownLatch ready = new CountDownLatch(2); CountDownLatch start = new CountDownLatch(1);
@@ -103,6 +140,7 @@ class TransactionEmulatorTest {
             return result;
         }
     }
+    /** ทดสอบกรณี simultaneousSeedsHaveOneWinnerAndJson409WithoutOverwrite */
     @Test void simultaneousSeedsHaveOneWinnerAndJson409WithoutOverwrite() throws Exception {
         for (int round = 0; round < 3; round++) {
             String member = member(); MockMvc mvc = http(); FlowerService flowers = new FlowerService(new FlowerDao(db));
@@ -116,6 +154,7 @@ class TransactionEmulatorTest {
             assertEquals(1, stored.seedVersion()); assertEquals(List.of(winner), stored.flowerIds());
         }
     }
+    /** ทดสอบกรณี simultaneousNormalizedFlowerCreatesOneDocumentAnd201Plus409 */
     @Test void simultaneousNormalizedFlowerCreatesOneDocumentAnd201Plus409() throws Exception {
         MockMvc mvc = http(); String name = unique(), normalized = FlowerName.normalize(name);
         Callable<MvcResult> first = () -> mvc.perform(post("/api/v1/flowers").principal(() -> ADMIN.uid())
@@ -129,6 +168,7 @@ class TransactionEmulatorTest {
         List<QueryDocumentSnapshot> documents = db.collection("flowers").whereEqualTo("normalizedName", normalized).get().get(10, TimeUnit.SECONDS).getDocuments();
         assertEquals(1, documents.size()); assertEquals(FlowerName.id(normalized), documents.getFirst().getId());
     }
+    /** ทดสอบกรณี unchangedReadDoesNotExcludeLateCommitAndOldVersionCannotOverwriteIt */
     @Test void unchangedReadDoesNotExcludeLateCommitAndOldVersionCannotOverwriteIt() throws Exception {
         String member = member(); SeedDao dao = new SeedDao(db); FlowerService flowers = new FlowerService(new FlowerDao(db));
         String a = flowers.create(unique(), ADMIN.uid()).flowerId(), b = flowers.create(unique(), ADMIN.uid()).flowerId();
@@ -148,11 +188,18 @@ class TransactionEmulatorTest {
             assertEquals(2, dao.load(member).seedVersion()); assertEquals(List.of(b), dao.load(member).flowerIds());
         }
     }
+    /**
+     * เรียก UsernamePasswordAuthenticationToken.authenticated แล้วส่งผลกลับให้ผู้เรียก
+     *
+     * @param role บทบาทของบัญชี
+     * @return ค่าชนิด UsernamePasswordAuthenticationToken
+     */
     static UsernamePasswordAuthenticationToken authenticatedAs(UserRole role) {
         return UsernamePasswordAuthenticationToken.authenticated(new UserProfile("fixture-" + role, "fixture." + role.name().toLowerCase(Locale.ROOT),
                 role, role == UserRole.MEMBER ? "member-fixture" : null, true), null,
                 List.of(new SimpleGrantedAuthority("ROLE_" + role.name())));
     }
+    /** ทดสอบกรณี adminReactivatesDeactivatedFlowerButMemberCannotAndActiveStaysConflict */
     @Test void adminReactivatesDeactivatedFlowerButMemberCannotAndActiveStaysConflict() throws Exception {
         MockMvc mvc = http(); String name = unique(), id = FlowerName.id(FlowerName.normalize(name));
         assertEquals(id, new FlowerService(new FlowerDao(db)).create(name, ADMIN.uid()).flowerId());
@@ -173,12 +220,24 @@ class TransactionEmulatorTest {
                 .contentType("application/json").content(body)).andReturn();
         assertEquals(409, again.getResponse().getStatus());
     }
+    /**
+     * ส่งผลจาก adminFixture กลับให้ส่วนที่เรียกใช้
+     *
+     * @return ข้อความ
+     */
     static String adminFixture() throws Exception {
         String id = unique();
         db.collection("users").document(id).create(Map.of("uid", id, "username", "fx." + id.substring(12, 30), "role", "ADMIN",
                 "active", true)).get(10, TimeUnit.SECONDS);
         return id;
     }
+    /**
+     * ส่งผลจาก demote กลับให้ส่วนที่เรียกใช้
+     *
+     * @param dao ตัวช่วย AdminAccountDao ที่เมธอดนี้เรียกใช้
+     * @param uid รหัสบัญชีผู้ใช้ใน Firebase
+     * @return ข้อความ
+     */
     static String demote(AdminAccountDao dao, String uid) {
         try { dao.patch(uid, AdminRequests.accountPatch(Map.of("active", false))); return "OK"; }
         catch (ConflictException conflict) { return "CONFLICT"; }
@@ -187,6 +246,7 @@ class TransactionEmulatorTest {
      * The last-ADMIN guard counts every active ADMIN in the database, so ADMIN accounts left by other local work
      * (for example the e2e seed) would let both demotions succeed. Park them for the duration of the test and
      * restore exactly those documents afterwards. Emulator only (enforced in connect()).
+     * @return รายการข้อความ
      */
     static List<String> parkOtherActiveAdmins() throws Exception {
         ArrayList<String> parked = new ArrayList<String>();
@@ -197,13 +257,20 @@ class TransactionEmulatorTest {
         }
         return parked;
     }
+    /**
+     * จัดการงานใน restoreAdmins
+     *
+     * @param parked ข้อมูล parked ชนิด {@code List<String>}
+     */
     static void restoreAdmins(List<String> parked) throws Exception {
         for (String id : parked) db.collection("users").document(id).update("active", true).get(10, TimeUnit.SECONDS);
     }
+    /** ทดสอบกรณี adminsDemotingEachOtherAtTheSameTimeLeaveExactlyOneActiveAdmin */
     @Test void adminsDemotingEachOtherAtTheSameTimeLeaveExactlyOneActiveAdmin() throws Exception {
         List<String> parked = parkOtherActiveAdmins();
         try { demotionRounds(); } finally { restoreAdmins(parked); }
     }
+    /** เรียก Boolean.TRUE.equals แล้วส่งผลกลับให้ผู้เรียก */
     void demotionRounds() throws Exception {
         AdminAccountDao dao = new AdminAccountDao(db);
         for (int round = 0; round < 3; round++) {
@@ -230,6 +297,11 @@ class TransactionEmulatorTest {
         }
     }
     enum Pause { RESERVED, AUTH_CREATED, PROFILE_PREPARED, AUTH_ENABLED }
+    /**
+     * ทดสอบกรณี resumesProvisioningWithSameUidAndNoDuplicate
+     *
+     * @param pause ค่า pause ชนิด Pause ที่เมธอดรับมา
+     */
     @ParameterizedTest @EnumSource(Pause.class)
     void resumesProvisioningWithSameUidAndNoDuplicate(Pause pause) throws Exception {
         String username = "tx." + UUID.randomUUID().toString().replace("-", ""); String member = member();

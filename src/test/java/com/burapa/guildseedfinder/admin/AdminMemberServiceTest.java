@@ -26,6 +26,7 @@ class AdminMemberServiceTest {
     private final AdminMemberDao dao = mock(AdminMemberDao.class);
     private final AdminMemberService service = new AdminMemberService(dao);
 
+    /** ทดสอบกรณี createsNormalizedMemberAndPatchesStatus */
     @Test
     void createsNormalizedMemberAndPatchesStatus() {
         MemberSummary expected = new MemberSummary("id", "Player", null, true, 0);
@@ -37,6 +38,7 @@ class AdminMemberServiceTest {
         verify(dao).patch(eq("id"), argThat(patch -> Boolean.FALSE.equals(patch.active())));
     }
 
+    /** ทดสอบกรณี rejectsMemberActorAndProtectedFieldsBeforeWrite */
     @Test
     void rejectsMemberActorAndProtectedFieldsBeforeWrite() {
         UserProfile member = new UserProfile("u", "member1", UserRole.MEMBER, "id", true);

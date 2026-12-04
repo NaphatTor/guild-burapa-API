@@ -21,6 +21,13 @@ final class Standings {
     /**
      * Builds the table for {@code round}. Only active members count; entries of members who left are ignored.
      * Rank: 1 + number of higher scores among numeric results (0 is a number), so ties share a rank (1, 1, 3).
+     * @param round ข้อมูลรอบการแข่งขัน ที่ส่งเข้าเมธอด
+     * @param previous ข้อมูลรอบการแข่งขัน ที่ส่งเข้าเมธอด
+     * @param threshold ค่า threshold ชนิด int ที่เมธอดรับมา
+     * @param active สถานะเปิดใช้งาน
+     * @param currentScores ค่า currentScores ชนิด {@code List<ScoreEntry>} ที่เมธอดรับมา
+     * @param previousScores ค่า previousScores ชนิด {@code List<ScoreEntry>} ที่เมธอดรับมา
+     * @return ตารางอันดับของรอบ
      */
     static RoundStandings compute(CompetitionRound round, CompetitionRound previous, int threshold, List<MemberSummary> active,
                                   List<ScoreEntry> currentScores, List<ScoreEntry> previousScores) {
@@ -57,14 +64,26 @@ final class Standings {
                 active.size() - recorded, passed, noScore, absent, List.copyOf(entries));
     }
 
-    /** คะแนนของรอบนั้นแยกตาม memberId (กันข้อมูลรอบอื่นหลุดเข้ามา) */
+    /**
+     * คะแนนของรอบนั้นแยกตาม memberId (กันข้อมูลรอบอื่นหลุดเข้ามา)
+     *
+     * @param roundNo เลขรอบการแข่งขัน
+     * @param scores ค่า scores ชนิด {@code List<ScoreEntry>} ที่เมธอดรับมา
+     * @return ข้อมูลที่จับคู่คีย์กับค่าตามชนิด {@code Map<String, ScoreEntry>}
+     */
     private static Map<String, ScoreEntry> byMember(int roundNo, List<ScoreEntry> scores) {
         HashMap<String, ScoreEntry> result = new HashMap<>();
         for (ScoreEntry entry : scores) if (entry.roundNo() == roundNo) result.put(entry.memberId(), entry);
         return result;
     }
 
-    /** อันดับแบบแข่งขัน (1, 1, 3) เฉพาะสมาชิกที่ยังอยู่และมีคะแนนตัวเลข */
+    /**
+     * อันดับแบบแข่งขัน (1, 1, 3) เฉพาะสมาชิกที่ยังอยู่และมีคะแนนตัวเลข
+     *
+     * @param active สถานะเปิดใช้งาน
+     * @param scores ค่า scores ชนิด {@code Map<String, ScoreEntry>} ที่เมธอดรับมา
+     * @return ข้อมูลที่จับคู่คีย์กับค่าตามชนิด {@code Map<String, Integer>}
+     */
     private static Map<String, Integer> ranks(List<MemberSummary> active, Map<String, ScoreEntry> scores) {
         List<Integer> numbers = active.stream().map(member -> scores.get(member.memberId()))
                 .filter(entry -> entry != null && entry.kind() == ScoreKind.SCORE).map(ScoreEntry::score).toList();

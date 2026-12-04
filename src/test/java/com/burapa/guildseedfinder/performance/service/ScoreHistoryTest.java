@@ -12,6 +12,7 @@ class ScoreHistoryTest {
     static final ScoreValue FIVE = new ScoreValue(ScoreKind.SCORE, 500);
     static final ScoreValue NO_SCORE = new ScoreValue(ScoreKind.NO_SCORE, null);
 
+    /** ทดสอบกรณี everyKindOfChangeIsNamedAndARepeatIsNotAChange */
     @Test
     void everyKindOfChangeIsNamedAndARepeatIsNotAChange() {
         assertEquals(ScoreChangeAction.RECORD, ScoreHistory.action(null, ZERO));
@@ -24,6 +25,7 @@ class ScoreHistoryTest {
         assertEquals(ScoreChangeAction.STATUS_CHANGE, ScoreHistory.action(new ScoreValue(null, null), ZERO), "unreadable old value");
     }
 
+    /** ทดสอบกรณี writesMapToTheValueTheyStore */
     @Test
     void writesMapToTheValueTheyStore() {
         assertEquals(ZERO, ScoreHistory.after(new PerformanceRequests.ScoreWrite("m", ScoreKind.SCORE, 0)));

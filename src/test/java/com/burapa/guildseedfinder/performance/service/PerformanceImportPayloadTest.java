@@ -20,6 +20,7 @@ import com.google.gson.JsonObject;
 class PerformanceImportPayloadTest {
     @TempDir Path temp;
 
+    /** ทดสอบกรณี payloadHoldsOnlyMappedMembersAndIsNeverOverwritten */
     @Test
     void payloadHoldsOnlyMappedMembersAndIsNeverOverwritten() throws Exception {
         Path folder = Files.createDirectories(temp.resolve("migration-private"));

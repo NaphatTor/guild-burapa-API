@@ -40,6 +40,13 @@ class FlowerReactivationTest {
     private final Transaction transaction = mock(Transaction.class);
     private final DocumentReference reference = mock(DocumentReference.class);
 
+    /**
+     * เรียก ApiFutures.immediateFuture แล้วส่งผลกลับให้ผู้เรียก
+     *
+     * @param exists ค่า exists ชนิด boolean ที่เมธอดรับมา
+     * @param active สถานะเปิดใช้งาน
+     * @return ค่าชนิด FlowerDao
+     */
     @SuppressWarnings("unchecked")
     private FlowerDao dao(boolean exists, Boolean active) throws Exception {
         CollectionReference flowers = mock(CollectionReference.class);
@@ -56,6 +63,7 @@ class FlowerReactivationTest {
         return new FlowerDao(firestore);
     }
 
+    /** ทดสอบกรณี daoReactivatesOnlyAnExistingInactiveDocument */
     @Test
     void daoReactivatesOnlyAnExistingInactiveDocument() throws Exception {
         Optional<FlowerSummary> result = dao(true, false).reactivateInactive("Galaxy", "galaxy", "id-1");
@@ -63,6 +71,7 @@ class FlowerReactivationTest {
         verify(transaction).update(eq(reference), anyMap());
     }
 
+    /** ทดสอบกรณี daoLeavesActiveMissingAndMalformedDocumentsAlone */
     @Test
     void daoLeavesActiveMissingAndMalformedDocumentsAlone() throws Exception {
         assertTrue(dao(true, true).reactivateInactive("Galaxy", "galaxy", "id-1").isEmpty());
@@ -75,21 +84,49 @@ class FlowerReactivationTest {
     // ---- Controller: role decides whether the 409 for an existing name can turn into a reactivation -------------------
     static class StubFlowers extends FlowerService {
         int reactivations; Optional<FlowerSummary> result = Optional.of(new FlowerSummary("id-1", "Galaxy", "galaxy", true));
+        /** สร้าง StubFlowers และเตรียมค่าที่คลาสนี้ใช้ */
         StubFlowers() { super(null); }
+        /**
+         * ส่งผลจาก create กลับให้ส่วนที่เรียกใช้
+         *
+         * @param name ชื่อที่จะนำไปใช้
+         * @param uid รหัสบัญชีผู้ใช้ใน Firebase
+         * @return ข้อมูลสรุปดอกไม้
+         */
         @Override public FlowerSummary create(String name, String uid) { throw new ConflictException(); }
+        /**
+         * ส่งผลจาก reactivateInactive กลับให้ส่วนที่เรียกใช้
+         *
+         * @param name ชื่อที่จะนำไปใช้
+         * @param uid รหัสบัญชีผู้ใช้ใน Firebase
+         * @return ข้อมูลสรุปดอกไม้ ถ้าพบ หรือ Optional ว่าง
+         */
         @Override public Optional<FlowerSummary> reactivateInactive(String name, String uid) { reactivations++; return result; }
     }
 
+    /**
+     * เรียก MockMvcBuilders.standaloneSetup แล้วส่งผลกลับให้ผู้เรียก
+     *
+     * @param flowers ค่า flowers ชนิด StubFlowers ที่เมธอดรับมา
+     * @return ค่าชนิด MockMvc
+     */
     private static MockMvc mvc(StubFlowers flowers) {
         return MockMvcBuilders.standaloneSetup(new FlowerController(flowers))
                 .setControllerAdvice(new ApiExceptionHandler(new ApiErrorWriter())).build();
     }
 
+    /**
+     * เรียก UsernamePasswordAuthenticationToken.authenticated แล้วส่งผลกลับให้ผู้เรียก
+     *
+     * @param role บทบาทของบัญชี
+     * @return ค่าชนิด UsernamePasswordAuthenticationToken
+     */
     private static UsernamePasswordAuthenticationToken as(UserRole role) {
         return UsernamePasswordAuthenticationToken.authenticated(new UserProfile("uid-1", "user1", role, null, true), null,
                 List.of(new SimpleGrantedAuthority("ROLE_" + role.name())));
     }
 
+    /** ทดสอบกรณี adminGets200AndTheReenabledFlower */
     @Test
     void adminGets200AndTheReenabledFlower() throws Exception {
         FlowerReactivationTest.StubFlowers flowers = new StubFlowers();
@@ -99,6 +136,7 @@ class FlowerReactivationTest {
         assertEquals(1, flowers.reactivations);
     }
 
+    /** ทดสอบกรณี memberKeeps409AndNeverTriggersReactivation */
     @Test
     void memberKeeps409AndNeverTriggersReactivation() throws Exception {
         FlowerReactivationTest.StubFlowers flowers = new StubFlowers();
@@ -108,6 +146,7 @@ class FlowerReactivationTest {
         assertEquals(0, flowers.reactivations);
     }
 
+    /** ทดสอบกรณี adminStillGets409WhenTheNameIsAlreadyActive */
     @Test
     void adminStillGets409WhenTheNameIsAlreadyActive() throws Exception {
         FlowerReactivationTest.StubFlowers flowers = new StubFlowers(); flowers.result = Optional.empty();

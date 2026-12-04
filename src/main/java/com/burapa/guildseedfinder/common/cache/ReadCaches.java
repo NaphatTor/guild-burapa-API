@@ -29,25 +29,49 @@ public class ReadCaches {
     private final Clock clock;
     private final Map<Key, ConcurrentMap<Object, TtlCache<Object>>> caches = new EnumMap<>(Key.class);
 
-    /** อ่านเวลาเก็บจาก app.read-cache.ttl (ค่าเริ่มต้น 5 นาที, PT0S = ปิด) */
+    /**
+     * อ่านเวลาเก็บจาก app.read-cache.ttl (ค่าเริ่มต้น 5 นาที, PT0S = ปิด)
+     *
+     * @param ttl ค่า ttl ชนิด Duration ที่เมธอดรับมา
+     */
     @Autowired
     public ReadCaches(@Value("${app.read-cache.ttl:PT5M}") Duration ttl) { this(ttl, Clock.systemUTC()); }
 
+    /**
+     * สร้าง ReadCaches และเตรียมค่าที่คลาสนี้ใช้
+     *
+     * @param ttl ค่า ttl ชนิด Duration ที่เมธอดรับมา
+     * @param clock ตัวช่วย Clock ที่เมธอดนี้เรียกใช้
+     */
     public ReadCaches(Duration ttl, Clock clock) {
         this.ttl = ttl;
         this.clock = clock;
         for (Key key : Key.values()) caches.put(key, new ConcurrentHashMap<>());
     }
 
-    /** cache ที่ปิดไว้ ใช้กับโค้ดที่สร้าง service เองโดยไม่ผ่าน Spring (เช่นเทสต์) */
+    /**
+     * cache ที่ปิดไว้ ใช้กับโค้ดที่สร้าง service เองโดยไม่ผ่าน Spring (เช่นเทสต์)
+     *
+     * @return ค่าชนิด ReadCaches
+     */
     public static ReadCaches disabled() { return new ReadCaches(Duration.ZERO, Clock.systemUTC()); }
 
-    /** ผลชุดเดียวของ key นั้น (รายการที่ไม่มี parameter) */
+    /**
+     * ผลชุดเดียวของ key นั้น (รายการที่ไม่มี parameter)
+     *
+     * @param key ค่า key ชนิด Key ที่เมธอดรับมา
+     * @param loader ค่า loader ชนิด {@code Supplier<T>} ที่เมธอดรับมา
+     * @return ค่าชนิด T
+     */
     public <T> T get(Key key, Supplier<T> loader) { return get(key, "", loader); }
 
     /**
      * ผลแยกตาม part ของ key เดียวกัน เช่น PERFORMANCE แยกตามจำนวนรอบหรือ memberId
      * part ต้องไม่ขึ้นกับผู้ใช้ที่เรียก เพราะผลชุดเดียวกันถูกส่งให้ทุกคน
+     * @param key ค่า key ชนิด Key ที่เมธอดรับมา
+     * @param part ค่า part ชนิด Object ที่เมธอดรับมา
+     * @param loader ค่า loader ชนิด {@code Supplier<T>} ที่เมธอดรับมา
+     * @return ค่าชนิด T
      */
     @SuppressWarnings("unchecked")
     public <T> T get(Key key, Object part, Supplier<T> loader) {
@@ -69,7 +93,11 @@ public class ReadCaches {
     /** ADMIN เขียนรอบแข่ง คะแนน ยอดบริจาค หรือเกณฑ์ผ่าน */
     public void performanceChanged() { invalidate(Key.PERFORMANCE); }
 
-    /** ล้างทุกชุดย่อยของ key: ให้ load ที่ค้างอยู่ไม่ถูกเก็บ แล้วทิ้งชุดย่อยทั้งหมด */
+    /**
+     * ล้างทุกชุดย่อยของ key: ให้ load ที่ค้างอยู่ไม่ถูกเก็บ แล้วทิ้งชุดย่อยทั้งหมด
+     *
+     * @param keys ค่า keys ชนิด Key[] ที่เมธอดรับมา
+     */
     private void invalidate(Key... keys) {
         for (Key key : keys) {
             ConcurrentMap<Object,TtlCache<Object>> parts = caches.get(key);

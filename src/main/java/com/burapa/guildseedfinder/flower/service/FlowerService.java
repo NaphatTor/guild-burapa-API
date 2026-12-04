@@ -17,28 +17,51 @@ public class FlowerService {
     private final FlowerDao flowers;
     private final ReadCaches caches;
 
-    /** สร้าง service โดยรับ FlowerDao เข้ามาใช้ */
+    /**
+     * สร้าง service โดยรับ FlowerDao เข้ามาใช้
+     *
+     * @param flowers ตัวช่วย FlowerDao ที่เมธอดนี้เรียกใช้
+     */
     public FlowerService(FlowerDao flowers) { this(flowers, ReadCaches.disabled()); }
 
-    /** ตัวที่ Spring ใช้: รายการดอกไม้ถูกจำไว้ใน ReadCaches และล้างเมื่อเพิ่มหรือเปิดใช้ดอกไม้ */
+    /**
+     * ตัวที่ Spring ใช้: รายการดอกไม้ถูกจำไว้ใน ReadCaches และล้างเมื่อเพิ่มหรือเปิดใช้ดอกไม้
+     *
+     * @param flowers ตัวช่วย FlowerDao ที่เมธอดนี้เรียกใช้
+     * @param caches ตัวช่วย ReadCaches ที่เมธอดนี้เรียกใช้
+     */
     @Autowired
     public FlowerService(FlowerDao flowers, ReadCaches caches) { this.flowers = flowers; this.caches = caches; }
 
-    /** ดึงดอกไม้ที่ active เรียงตามชื่อแล้วตาม flowerId */
+    /**
+     * ดึงดอกไม้ที่ active เรียงตามชื่อแล้วตาม flowerId
+     *
+     * @return รายการข้อมูลสรุปดอกไม้
+     */
     public List<FlowerSummary> listActive() {
         return caches.get(ReadCaches.Key.FLOWERS, () -> flowers.listActive().stream()
                 .sorted(Comparator.comparing(FlowerSummary::name).thenComparing(FlowerSummary::flowerId))
                 .toList());
     }
 
-    /** ดึงดอกไม้ทุกชนิดรวมที่ปิดใช้งาน (เรียงแบบเดียวกัน) ให้หน้าเลือกเมล็ดแสดงชื่อดอกไม้ที่ถืออยู่ก่อนถูกปิด */
+    /**
+     * ดึงดอกไม้ทุกชนิดรวมที่ปิดใช้งาน (เรียงแบบเดียวกัน) ให้หน้าเลือกเมล็ดแสดงชื่อดอกไม้ที่ถืออยู่ก่อนถูกปิด
+     *
+     * @return รายการข้อมูลสรุปดอกไม้
+     */
     public List<FlowerSummary> listAll() {
         return caches.get(ReadCaches.Key.FLOWERS, "all", () -> flowers.listAll().stream()
                 .sorted(Comparator.comparing(FlowerSummary::name).thenComparing(FlowerSummary::flowerId))
                 .toList());
     }
 
-    /** ตรวจและ normalize ชื่อ แล้วสร้างดอกไม้ใหม่ผ่าน DAO */
+    /**
+     * ตรวจและ normalize ชื่อ แล้วสร้างดอกไม้ใหม่ผ่าน DAO
+     *
+     * @param rawName ค่า rawName ชนิด String ที่เมธอดรับมา
+     * @param uid รหัสบัญชีผู้ใช้ใน Firebase
+     * @return ข้อมูลสรุปดอกไม้
+     */
     public FlowerSummary create(String rawName, String uid) {
         String normalized = FlowerName.normalize(rawName);
         String name = FlowerName.display(rawName);
@@ -50,7 +73,13 @@ public class FlowerService {
         }
     }
 
-    /** ADMIN-only path (enforced by the controller): re-enable a flower an administrator previously deactivated. */
+    /**
+     * ADMIN-only path (enforced by the controller): re-enable a flower an administrator previously deactivated.
+     *
+     * @param rawName ค่า rawName ชนิด String ที่เมธอดรับมา
+     * @param uid รหัสบัญชีผู้ใช้ใน Firebase
+     * @return ข้อมูลสรุปดอกไม้ ถ้าพบ หรือ Optional ว่าง
+     */
     public Optional<FlowerSummary> reactivateInactive(String rawName, String uid) {
         String normalized = FlowerName.normalize(rawName);
         String name = FlowerName.display(rawName);

@@ -36,6 +36,7 @@ class PerformanceServiceTest {
     private MemberService members;
     private PerformanceService service;
 
+    /** เตรียมข้อมูลและตัวช่วยก่อนทดสอบแต่ละกรณี */
     @BeforeEach void setup() {
         dao = mock(PerformanceDao.class);
         members = mock(MemberService.class);
@@ -44,6 +45,7 @@ class PerformanceServiceTest {
         when(dao.latestDonations()).thenReturn(Map.of());
     }
 
+    /** ทดสอบกรณี overviewUsesNewestSixRoundsOfAnyLengthAndKeepsDepartedMembersOut */
     @Test
     void overviewUsesNewestSixRoundsOfAnyLengthAndKeepsDepartedMembersOut() {
         // Eight rounds: nothing caps the count, and the default window is the newest six (3 to 8).
@@ -67,6 +69,7 @@ class PerformanceServiceTest {
         assertEquals(new DonationRecord(6980, "2026-10-25"), member.donation());
     }
 
+    /** ทดสอบกรณี overviewWithNoRoundsSkipsTheScoreQuery */
     @Test
     void overviewWithNoRoundsSkipsTheScoreQuery() {
         when(dao.rounds()).thenReturn(List.of());
@@ -78,6 +81,7 @@ class PerformanceServiceTest {
         verify(dao, never()).scoresForRounds(any());
     }
 
+    /** ทดสอบกรณี memberHistoryIsOnlyForActiveMembers */
     @Test
     void memberHistoryIsOnlyForActiveMembers() {
         when(dao.memberIsActive("m-1")).thenReturn(true);
@@ -89,6 +93,7 @@ class PerformanceServiceTest {
         assertThrows(ResourceNotFoundException.class, () -> service.donationHistory("left-1"));
     }
 
+    /** ทดสอบกรณี writesRequireAnActiveAdminAndNeverReachTheDaoOtherwise */
     @Test
     void writesRequireAnActiveAdminAndNeverReachTheDaoOtherwise() {
         UserProfile inactiveAdmin = new UserProfile("old", "old", UserRole.ADMIN, null, false);
@@ -105,6 +110,7 @@ class PerformanceServiceTest {
         verify(dao, never()).saveThreshold(anyInt(), any());
     }
 
+    /** ทดสอบกรณี adminWritesPassParsedValuesAndActor */
     @Test
     void adminWritesPassParsedValuesAndActor() {
         when(dao.createRound(any(), any())).thenAnswer(call -> call.getArgument(0));
@@ -116,6 +122,7 @@ class PerformanceServiceTest {
         verify(dao).addDonation("m-1", new DonationRecord(6980, "2026-10-25"), "admin");
     }
 
+    /** ทดสอบกรณี cachedReadsReloadOnlyAfterAnAdminWrite */
     @Test
     void cachedReadsReloadOnlyAfterAnAdminWrite() {
         PerformanceService cached = new PerformanceService(dao, members,
@@ -135,6 +142,7 @@ class PerformanceServiceTest {
         verify(dao, times(5)).rounds();
     }
 
+    /** ทดสอบกรณี aDepartedMemberIsNotCachedAsFound */
     @Test
     void aDepartedMemberIsNotCachedAsFound() {
         PerformanceService cached = new PerformanceService(dao, members,
@@ -146,6 +154,7 @@ class PerformanceServiceTest {
         assertEquals(List.of(), cached.memberScores("m-1"));
         verify(dao, times(2)).memberIsActive("m-1");
     }
+    /** ทดสอบกรณี standingsDefaultToTheNewestRoundWithAnyActiveEntryAndCompareWithTheRoundBefore */
     @Test
     void standingsDefaultToTheNewestRoundWithAnyActiveEntryAndCompareWithTheRoundBefore() {
         when(dao.rounds()).thenReturn(List.of(new CompetitionRound(6, "2026-10-25"), new CompetitionRound(7, "2026-11-01"),
@@ -163,6 +172,7 @@ class PerformanceServiceTest {
         assertEquals(1, standings.entries().stream().filter(item -> item.memberId().equals("m-1")).findFirst().orElseThrow().rankChange());
     }
 
+    /** ทดสอบกรณี explicitStandingsReadBothRoundsInOneQueryAndMissingRoundsAre404 */
     @Test
     void explicitStandingsReadBothRoundsInOneQueryAndMissingRoundsAre404() {
         when(dao.rounds()).thenReturn(List.of(new CompetitionRound(3, "2026-10-04"), new CompetitionRound(5, "2026-10-18")));
@@ -178,6 +188,7 @@ class PerformanceServiceTest {
         assertThrows(ResourceNotFoundException.class, () -> service.standings(null));
     }
 
+    /** ทดสอบกรณี standingsWithNothingRecordedUseTheNewestRound */
     @Test
     void standingsWithNothingRecordedUseTheNewestRound() {
         when(dao.rounds()).thenReturn(List.of(new CompetitionRound(1, "2026-11-01"), new CompetitionRound(2, "2026-11-08")));
@@ -189,6 +200,7 @@ class PerformanceServiceTest {
         assertEquals(1, standings.notRecorded());
     }
 
+    /** ทดสอบกรณี historyIsAdminOnlyEvenWhenCalledDirectly */
     @Test
     void historyIsAdminOnlyEvenWhenCalledDirectly() {
         UserProfile inactiveAdmin = new UserProfile("old", "old", UserRole.ADMIN, null, false);

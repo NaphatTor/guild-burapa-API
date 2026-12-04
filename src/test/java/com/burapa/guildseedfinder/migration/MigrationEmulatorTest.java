@@ -12,6 +12,7 @@ import java.util.stream.IntStream;
 /** Opt-in: only the existing loopback Firestore Emulator at 8083. Fixtures are synthetic and never deleted. */
 @EnabledIfEnvironmentVariable(named="RUN_MIGRATION_EMULATOR_TEST", matches="true")
 class MigrationEmulatorTest {
+    /** ทดสอบกรณี dryRunApplyRerunUnionAndMetadataPreservation */
     @Test void dryRunApplyRerunUnionAndMetadataPreservation() throws Exception {
         String suffix = UUID.randomUUID().toString();
         ArrayList<JsonObject> documents = new ArrayList<JsonObject>();

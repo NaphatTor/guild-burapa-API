@@ -23,18 +23,39 @@ public class MemberController {
     private final MemberService members;
     private final SeedService seeds;
 
-    /** สร้าง controller โดยรับ MemberService และ SeedService เข้ามาใช้ */
+    /**
+     * สร้าง controller โดยรับ MemberService และ SeedService เข้ามาใช้
+     *
+     * @param members ตัวช่วย MemberService ที่เมธอดนี้เรียกใช้
+     * @param seeds ตัวช่วย SeedService ที่เมธอดนี้เรียกใช้
+     */
     public MemberController(MemberService members, SeedService seeds) { this.members = members; this.seeds = seeds; }
 
-    /** ดึงรายชื่อสมาชิกที่ active */
+    /**
+     * ดึงรายชื่อสมาชิกที่ active
+     *
+     * @return รายการข้อมูลสรุปของสมาชิก
+     */
     @GetMapping
     public List<MemberSummary> list() { return members.listActive(); }
 
-    /** ดึงเมล็ดพันธุ์ที่สมาชิกคนนี้มี */
+    /**
+     * ดึงเมล็ดพันธุ์ที่สมาชิกคนนี้มี
+     *
+     * @param memberId รหัสสมาชิกจากเส้นทาง URL
+     * @return รายการดอกไม้ของสมาชิกพร้อมเลขเวอร์ชัน
+     */
     @GetMapping("/{memberId}/seeds")
     public SeedInventory seeds(@PathVariable String memberId) { return seeds.load(memberId); }
 
-    /** บันทึกรายการเมล็ดพันธุ์ของสมาชิก โดยใช้ผู้ใช้ที่ล็อกอินอยู่ตรวจสิทธิ์ */
+    /**
+     * บันทึกรายการเมล็ดพันธุ์ของสมาชิก โดยใช้ผู้ใช้ที่ล็อกอินอยู่ตรวจสิทธิ์
+     *
+     * @param memberId รหัสสมาชิกจากเส้นทาง URL
+     * @param request รายการรหัสดอกไม้ (flowerIds) และเลขเวอร์ชันก่อนบันทึก (expectedVersion)
+     * @param authentication ข้อมูลยืนยันตัวตนที่ Spring เตรียมให้ ใช้อ่านบัญชีที่ส่งคำขอ
+     * @return รายการดอกไม้ของสมาชิกพร้อมเลขเวอร์ชัน
+     */
     @PutMapping("/{memberId}/seeds")
     public SeedInventory saveSeeds(@PathVariable String memberId, @RequestBody SaveSeedsRequest request,
                                    Authentication authentication) {

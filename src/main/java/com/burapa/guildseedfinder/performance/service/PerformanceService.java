@@ -35,12 +35,23 @@ public class PerformanceService {
     private final MemberService members;
     private final ReadCaches caches;
 
-    /** สร้างโดยปิด cache ใช้กับโค้ดที่สร้าง service เองโดยไม่ผ่าน Spring (เช่นเทสต์) */
+    /**
+     * สร้างโดยปิด cache ใช้กับโค้ดที่สร้าง service เองโดยไม่ผ่าน Spring (เช่นเทสต์)
+     *
+     * @param performance ตัวช่วย PerformanceDao ที่เมธอดนี้เรียกใช้
+     * @param members ตัวช่วย MemberService ที่เมธอดนี้เรียกใช้
+     */
     public PerformanceService(PerformanceDao performance, MemberService members) {
         this(performance, members, ReadCaches.disabled());
     }
 
-    /** รับ DAO ผลงาน MemberService และ cache ของการอ่าน (dependency injection) */
+    /**
+     * รับ DAO ผลงาน MemberService และ cache ของการอ่าน (dependency injection)
+     *
+     * @param performance ตัวช่วย PerformanceDao ที่เมธอดนี้เรียกใช้
+     * @param members ตัวช่วย MemberService ที่เมธอดนี้เรียกใช้
+     * @param caches ตัวช่วย ReadCaches ที่เมธอดนี้เรียกใช้
+     */
     @Autowired
     public PerformanceService(PerformanceDao performance, MemberService members, ReadCaches caches) {
         this.performance = performance;
@@ -51,6 +62,8 @@ public class PerformanceService {
     /**
      * Active members only: anyone who left is left out of the list, while their stored history stays untouched.
      * Scores are returned for the newest {@code recentRounds} rounds.
+     * @param recentRounds จำนวนรอบล่าสุดที่ต้องการ
+     * @return ข้อมูลภาพรวมผลงานของกิลด์
      */
     public PerformanceOverview overview(Integer recentRounds) {
         int window = PerformanceRequests.recentRounds(recentRounds);
@@ -58,7 +71,12 @@ public class PerformanceService {
         return caches.get(ReadCaches.Key.PERFORMANCE, "overview:" + window, () -> loadOverview(window));
     }
 
-    /** อ่าน overview จาก Firestore จริง (เรียกเมื่อ cache ไม่มีหรือหมดอายุ) */
+    /**
+     * อ่าน overview จาก Firestore จริง (เรียกเมื่อ cache ไม่มีหรือหมดอายุ)
+     *
+     * @param window ค่า window ชนิด int ที่เมธอดรับมา
+     * @return ข้อมูลภาพรวมผลงานของกิลด์
+     */
     private PerformanceOverview loadOverview(int window) {
         List<CompetitionRound> rounds = performance.rounds();
         List<Integer> scoreRounds = rounds.stream().map(CompetitionRound::roundNo)
@@ -79,13 +97,22 @@ public class PerformanceService {
         return new PerformanceOverview(performance.threshold(), rounds, scoreRounds, result);
     }
 
-    /** คืนรายการรอบทั้งหมดพร้อมคะแนนเกณฑ์ผ่าน */
+    /**
+     * คืนรายการรอบทั้งหมดพร้อมคะแนนเกณฑ์ผ่าน
+     *
+     * @return ข้อมูลรอบการแข่งขัน
+     */
     public RoundsInfo roundsInfo() {
         return caches.get(ReadCaches.Key.PERFORMANCE, "rounds",
                 () -> new RoundsInfo(performance.threshold(), performance.rounds()));
     }
 
-    /** Every recorded round for one active member, oldest first. */
+    /**
+     * Every recorded round for one active member, oldest first.
+     *
+     * @param memberIdPath ค่า memberIdPath ชนิด String ที่เมธอดรับมา
+     * @return รายการคะแนนของรอบ
+     */
     public List<RoundScore> memberScores(String memberIdPath) {
         String memberId = PerformanceRequests.memberId(memberIdPath);
         return caches.get(ReadCaches.Key.PERFORMANCE, "scores:" + memberId, () -> {
@@ -94,7 +121,12 @@ public class PerformanceService {
         });
     }
 
-    /** คืนประวัติยอดบริจาคของสมาชิกที่ยังอยู่ ถ้าไม่ใช่สมาชิกที่ยังอยู่จะ not found */
+    /**
+     * คืนประวัติยอดบริจาคของสมาชิกที่ยังอยู่ ถ้าไม่ใช่สมาชิกที่ยังอยู่จะ not found
+     *
+     * @param memberIdPath ค่า memberIdPath ชนิด String ที่เมธอดรับมา
+     * @return ประวัติยอดบริจาค
+     */
     public DonationHistory donationHistory(String memberIdPath) {
         String memberId = PerformanceRequests.memberId(memberIdPath);
         return caches.get(ReadCaches.Key.PERFORMANCE, "donations:" + memberId, () -> {
@@ -106,6 +138,8 @@ public class PerformanceService {
     /**
      * League table of one round (default: the newest round with any entry among active members; the newest round when
      * nothing is recorded yet). Ranks and movement follow {@link Standings}; 404 when there are no rounds or the round is missing.
+     * @param roundNo เลขรอบการแข่งขัน
+     * @return ตารางอันดับของรอบ
      */
     public RoundStandings standings(Integer roundNo) {
         if (roundNo != null && (roundNo < 1 || roundNo > PerformanceRequests.MAX_ROUND_NO)) throw new InvalidRequestException();
@@ -113,7 +147,12 @@ public class PerformanceService {
                 () -> loadStandings(roundNo));
     }
 
-    /** อ่านข้อมูลที่ใช้จัดอันดับจาก Firestore (เรียกเมื่อ cache ไม่มีหรือหมดอายุ) */
+    /**
+     * อ่านข้อมูลที่ใช้จัดอันดับจาก Firestore (เรียกเมื่อ cache ไม่มีหรือหมดอายุ)
+     *
+     * @param roundNo เลขรอบการแข่งขัน
+     * @return ตารางอันดับของรอบ
+     */
     private RoundStandings loadStandings(Integer roundNo) {
         List<CompetitionRound> rounds = performance.rounds();
         if (rounds.isEmpty()) throw new ResourceNotFoundException();
@@ -146,13 +185,25 @@ public class PerformanceService {
         return Standings.compute(round, previous, performance.threshold(), active, current, previousScores);
     }
 
-    /** ประวัติการแก้คะแนนของรอบ (ADMIN เท่านั้น ตรวจซ้ำแม้ path จะถูกกันด้วย security แล้ว) ใหม่สุดก่อน */
+    /**
+     * ประวัติการแก้คะแนนของรอบ (ADMIN เท่านั้น ตรวจซ้ำแม้ path จะถูกกันด้วย security แล้ว) ใหม่สุดก่อน
+     *
+     * @param actor โปรไฟล์ของผู้ใช้ที่สั่งทำรายการ
+     * @param roundNoPath ค่า roundNoPath ชนิด String ที่เมธอดรับมา
+     * @return รายการรายการแก้คะแนน
+     */
     public List<ScoreHistoryEntry> scoreHistory(UserProfile actor, String roundNoPath) {
         AdminAccess.require(actor);
         return performance.scoreHistory(PerformanceRequests.roundNo(roundNoPath));
     }
 
-    /** สร้างรอบใหม่ ตรวจว่าเป็น ADMIN และตรวจข้อมูลที่ส่งมาก่อนบันทึก */
+    /**
+     * สร้างรอบใหม่ ตรวจว่าเป็น ADMIN และตรวจข้อมูลที่ส่งมาก่อนบันทึก
+     *
+     * @param actor โปรไฟล์ของผู้ใช้ที่สั่งทำรายการ
+     * @param body ข้อมูลที่รับมา ได้แก่ เลขรอบ (roundNo) และวันที่แข่ง (date)
+     * @return ข้อมูลรอบการแข่งขัน
+     */
     public CompetitionRound createRound(UserProfile actor, Map<String, Object> body) {
         AdminAccess.require(actor);
         CompetitionRound round = PerformanceRequests.roundCreate(body);
@@ -163,7 +214,14 @@ public class PerformanceService {
         }
     }
 
-    /** แก้วันที่ของรอบ ตรวจว่าเป็น ADMIN และตรวจเลขรอบกับข้อมูลก่อนบันทึก */
+    /**
+     * แก้วันที่ของรอบ ตรวจว่าเป็น ADMIN และตรวจเลขรอบกับข้อมูลก่อนบันทึก
+     *
+     * @param actor โปรไฟล์ของผู้ใช้ที่สั่งทำรายการ
+     * @param roundNoPath ค่า roundNoPath ชนิด String ที่เมธอดรับมา
+     * @param body ข้อมูลที่รับมา ได้แก่ วันที่แข่งใหม่ (date)
+     * @return ข้อมูลรอบการแข่งขัน
+     */
     public CompetitionRound updateRound(UserProfile actor, String roundNoPath, Map<String, Object> body) {
         AdminAccess.require(actor);
         int roundNo = PerformanceRequests.roundNo(roundNoPath);
@@ -175,7 +233,13 @@ public class PerformanceService {
         }
     }
 
-    /** บันทึกคะแนนหลายรายการของรอบนั้น ตรวจว่าเป็น ADMIN และตรวจข้อมูลก่อนบันทึก */
+    /**
+     * บันทึกคะแนนหลายรายการของรอบนั้น ตรวจว่าเป็น ADMIN และตรวจข้อมูลก่อนบันทึก
+     *
+     * @param actor โปรไฟล์ของผู้ใช้ที่สั่งทำรายการ
+     * @param roundNoPath ค่า roundNoPath ชนิด String ที่เมธอดรับมา
+     * @param body ข้อมูลที่รับมา ได้แก่ รายการคะแนนที่จะบันทึก (entries)
+     */
     public void saveScores(UserProfile actor, String roundNoPath, Map<String, Object> body) {
         AdminAccess.require(actor);
         int roundNo = PerformanceRequests.roundNo(roundNoPath);
@@ -187,7 +251,14 @@ public class PerformanceService {
         }
     }
 
-    /** เพิ่มยอดบริจาคสะสมให้สมาชิก ตรวจว่าเป็น ADMIN และตรวจข้อมูลก่อนบันทึก */
+    /**
+     * เพิ่มยอดบริจาคสะสมให้สมาชิก ตรวจว่าเป็น ADMIN และตรวจข้อมูลก่อนบันทึก
+     *
+     * @param actor โปรไฟล์ของผู้ใช้ที่สั่งทำรายการ
+     * @param memberIdPath ค่า memberIdPath ชนิด String ที่เมธอดรับมา
+     * @param body ข้อมูลที่รับมา ได้แก่ ยอดบริจาคสะสม (total) และวันที่บันทึก (recordedOn)
+     * @return ข้อมูลยอดบริจาคที่บันทึก
+     */
     public DonationRecord addDonation(UserProfile actor, String memberIdPath, Map<String, Object> body) {
         AdminAccess.require(actor);
         String memberId = PerformanceRequests.memberId(memberIdPath);
@@ -199,7 +270,13 @@ public class PerformanceService {
         }
     }
 
-    /** บันทึกคะแนนเกณฑ์ผ่าน ตรวจว่าเป็น ADMIN และตรวจค่าก่อนบันทึก */
+    /**
+     * บันทึกคะแนนเกณฑ์ผ่าน ตรวจว่าเป็น ADMIN และตรวจค่าก่อนบันทึก
+     *
+     * @param actor โปรไฟล์ของผู้ใช้ที่สั่งทำรายการ
+     * @param body ข้อมูลที่รับมา ได้แก่ คะแนนขั้นต่ำที่จะผ่าน (passThreshold)
+     * @return จำนวนเต็ม
+     */
     public int saveThreshold(UserProfile actor, Map<String, Object> body) {
         AdminAccess.require(actor);
         int threshold = PerformanceRequests.threshold(body);
@@ -210,12 +287,21 @@ public class PerformanceService {
         }
     }
 
-    /** ยืนยันว่าเป็นสมาชิกที่ยังอยู่ ถ้าไม่ใช่โยน ResourceNotFoundException (ผลที่ error ไม่ถูกเก็บใน cache) */
+    /**
+     * ยืนยันว่าเป็นสมาชิกที่ยังอยู่ ถ้าไม่ใช่โยน ResourceNotFoundException (ผลที่ error ไม่ถูกเก็บใน cache)
+     *
+     * @param memberId รหัสสมาชิก
+     */
     private void requireActiveMember(String memberId) {
         if (!performance.memberIsActive(memberId)) throw new ResourceNotFoundException();
     }
 
-    /** เรียงคะแนนตามเลขรอบจากน้อยไปมาก */
+    /**
+     * เรียงคะแนนตามเลขรอบจากน้อยไปมาก
+     *
+     * @param scores ค่า scores ชนิด {@code List<RoundScore>} ที่เมธอดรับมา
+     * @return รายการคะแนนของรอบ
+     */
     private static List<RoundScore> sorted(List<RoundScore> scores) {
         return scores.stream().sorted(Comparator.comparingInt(RoundScore::roundNo)).toList();
     }

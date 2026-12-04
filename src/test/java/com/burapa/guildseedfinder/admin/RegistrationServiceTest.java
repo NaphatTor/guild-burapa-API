@@ -35,6 +35,7 @@ class RegistrationServiceTest {
     UserRecord firebaseUser;
     final UserProfile admin = new UserProfile("admin", "admin", UserRole.ADMIN, null, true);
 
+    /** เตรียมข้อมูลและตัวช่วยก่อนทดสอบแต่ละกรณี */
     @BeforeEach @SuppressWarnings("unchecked")
     void setup() throws Exception {
         db = mock(Firestore.class); auth = mock(FirebaseAuth.class); tx = mock(Transaction.class);
@@ -69,6 +70,7 @@ class RegistrationServiceTest {
         service = new RegistrationService(db, auth);
     }
 
+    /** ทดสอบกรณี submissionReservesUsernameWithoutMakingAnIncompleteRequestApprovable */
     @Test void submissionReservesUsernameWithoutMakingAnIncompleteRequestApprovable() {
         RegistrationService.Registration result = service.submit("new-user", Map.of("gameName", " Player ", "username", "NewMember"));
         assertEquals("SETUP", result.status()); assertEquals("Player", result.gameName()); assertEquals("newmember", result.username());
@@ -78,6 +80,7 @@ class RegistrationServiceTest {
         verify(tx, never()).create(eq(userRef), any());
     }
 
+    /** ทดสอบกรณี submissionIsIdempotentAndCannotReenableExistingProfiles */
     @Test void submissionIsIdempotentAndCannotReenableExistingProfiles() {
         when(request.exists()).thenReturn(true);
         assertEquals("PENDING", service.submit("new-user", Map.of("gameName", "Player", "username", "newmember")).status());
@@ -94,6 +97,11 @@ class RegistrationServiceTest {
         when(firebaseUser.getProviderData()).thenReturn(new UserInfo[]{google, password});
     }
 
+    /**
+     * จัดการงานใน reservedRequest
+     *
+     * @param status ข้อมูล status ชนิด String
+     */
     private void reservedRequest(String status) {
         when(request.exists()).thenReturn(true); when(request.getString("status")).thenReturn(status);
         when(request.getString("username")).thenReturn("newmember"); when(request.getString("gameName")).thenReturn("Player");
@@ -101,6 +109,7 @@ class RegistrationServiceTest {
         when(index.getString("state")).thenReturn("REGISTRATION");
     }
 
+    /** ทดสอบกรณี setupResumesOnlyAfterFirebaseConfirmsPasswordForReservedUsername */
     @Test void setupResumesOnlyAfterFirebaseConfirmsPasswordForReservedUsername() {
         reservedRequest("SETUP");
         assertEquals("SETUP", service.submit("new-user", Map.of("gameName", "Player", "username", "newmember")).status());
@@ -111,6 +120,7 @@ class RegistrationServiceTest {
         verify(tx, never()).create(eq(userRef), any());
     }
 
+    /** ทดสอบกรณี duplicateUsernameAndClientPasswordPayloadAreRejectedBeforeAnyWrite */
     @Test void duplicateUsernameAndClientPasswordPayloadAreRejectedBeforeAnyWrite() {
         when(index.exists()).thenReturn(true);
         assertThrows(ConflictException.class, () -> service.submit("new-user", Map.of("gameName", "Player", "username", "newmember")));
@@ -118,6 +128,7 @@ class RegistrationServiceTest {
         verify(tx, never()).create(any(), any());
     }
 
+    /** ทดสอบกรณี approvalUsesChosenUsernameAndRequiresCompletedPasswordSetup */
     @Test void approvalUsesChosenUsernameAndRequiresCompletedPasswordSetup() {
         reservedRequest("PENDING");
         assertThrows(ConflictException.class, () -> service.approve(admin, "new-user", Map.of("username", "newmember", "memberId", "m1")));
@@ -128,6 +139,7 @@ class RegistrationServiceTest {
         assertThrows(ConflictException.class, () -> service.approve(admin, "new-user", Map.of("username", "newmember", "memberId", "m1")));
     }
 
+    /** ทดสอบกรณี googleProviderAndEnabledAccountAreRequired */
     @Test void googleProviderAndEnabledAccountAreRequired() {
         when(firebaseUser.getProviderData()).thenReturn(new UserInfo[0]);
         assertThrows(AccessDeniedException.class, () -> service.status("new-user"));
@@ -136,12 +148,14 @@ class RegistrationServiceTest {
         verifyNoInteractions(tx);
     }
 
+    /** ทดสอบกรณี newAndBlockedStatusAreDistinct */
     @Test void newAndBlockedStatusAreDistinct() {
         assertEquals("NEW", service.status("new-user").status());
         when(user.exists()).thenReturn(true);
         assertEquals("BLOCKED", service.status("new-user").status());
     }
 
+    /** ทดสอบกรณี approvalCreatesOnlyMemberAndCommitsMappingWithRequest */
     @Test void approvalCreatesOnlyMemberAndCommitsMappingWithRequest() {
         when(request.exists()).thenReturn(true);
         UserProfile result = service.approve(admin, "new-user", Map.of("username", "NewMember", "memberId", "m1"));
@@ -151,6 +165,7 @@ class RegistrationServiceTest {
         verify(tx).update(eq(requestRef), argThat((Map<String, Object> values) -> "APPROVED".equals(values.get("status"))));
     }
 
+    /** ทดสอบกรณี duplicateMemberAndUsernameCannotBeClaimed */
     @Test void duplicateMemberAndUsernameCannotBeClaimed() {
         when(request.exists()).thenReturn(true);
         QueryDocumentSnapshot existing = mock(QueryDocumentSnapshot.class); when(existing.getString("memberId")).thenReturn("m1");
@@ -161,6 +176,7 @@ class RegistrationServiceTest {
         verify(tx, never()).create(any(), any());
     }
 
+    /** ทดสอบกรณี approvingAnApplicantWhoseGoogleAccountIsGoneIsAConflictNotAForbidden */
     @Test void approvingAnApplicantWhoseGoogleAccountIsGoneIsAConflictNotAForbidden() {
         when(request.exists()).thenReturn(true);
         when(firebaseUser.isDisabled()).thenReturn(true);
@@ -169,6 +185,7 @@ class RegistrationServiceTest {
         verify(tx, never()).create(any(), any());
     }
 
+    /** ทดสอบกรณี rejectingReleasesTheReservedUsernameAndUnlinksThePassword */
     @Test void rejectingReleasesTheReservedUsernameAndUnlinksThePassword() throws Exception {
         reservedRequest("PENDING");
         service.reject(admin, "new-user");
@@ -177,6 +194,7 @@ class RegistrationServiceTest {
         verify(auth).updateUser(any(UserRecord.UpdateRequest.class));
     }
 
+    /** ทดสอบกรณี rejectingNeverReleasesAReservationOwnedBySomeoneElse */
     @Test void rejectingNeverReleasesAReservationOwnedBySomeoneElse() throws Exception {
         reservedRequest("PENDING");
         when(index.getString("uid")).thenReturn("another-user");
@@ -185,6 +203,7 @@ class RegistrationServiceTest {
         verify(auth, never()).updateUser(any(UserRecord.UpdateRequest.class));
     }
 
+    /** ทดสอบกรณี clientsCannotChooseRolesAndNonAdminsCannotApprove */
     @Test void clientsCannotChooseRolesAndNonAdminsCannotApprove() {
         assertThrows(InvalidRequestException.class, () -> service.submit("new-user", Map.of("gameName", "Player", "role", "ADMIN")));
         assertThrows(InvalidRequestException.class, () -> service.approve(admin, "new-user", Map.of("username", "newmember", "memberId", "m1", "role", "ADMIN")));
@@ -193,6 +212,7 @@ class RegistrationServiceTest {
         verifyNoInteractions(tx);
     }
 
+    /** ทดสอบกรณี inactiveMemberAndRejectedRequestsCannotBeApproved */
     @Test void inactiveMemberAndRejectedRequestsCannotBeApproved() {
         when(request.exists()).thenReturn(true); when(member.getBoolean("active")).thenReturn(false);
         assertThrows(InvalidRequestException.class, () -> service.approve(admin, "new-user", Map.of("username", "newmember", "memberId", "m1")));

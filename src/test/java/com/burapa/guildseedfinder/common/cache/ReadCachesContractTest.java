@@ -26,17 +26,20 @@ import java.lang.reflect.Method;
  * ถ้าจำเป็นต้องเปลี่ยน ให้แยก cache ตามผู้ใช้หรือเลิกใช้ ReadCaches กับ endpoint นั้นก่อน
  */
 class ReadCachesContractTest {
+    /** ทดสอบกรณี cachedListEndpointsTakeNoUserOrFilter */
     @Test
     void cachedListEndpointsTakeNoUserOrFilter() throws Exception {
         for (Class<?> controller : new Class<?>[] { InventoryController.class, MemberController.class })
             assertEquals(0, controller.getMethod("list").getParameterCount(), controller.getSimpleName() + ".list()");
     }
 
+    /** ทดสอบกรณี flowerListTakesOnlyTheCachePartitionFilter */
     @Test
     void flowerListTakesOnlyTheCachePartitionFilter() throws Exception {
         assertEquals(1, FlowerController.class.getMethod("list", boolean.class).getParameterCount());
     }
 
+    /** ทดสอบกรณี activeAndAllFlowerListsUseSeparateCacheEntries */
     @Test
     void activeAndAllFlowerListsUseSeparateCacheEntries() {
         var dao = mock(FlowerDao.class);

@@ -14,13 +14,24 @@ public class AdminAccountService {
     private final AdminAccountDao accounts;
     private final FirebaseAccountClient firebase;
 
-    /** รับ DAO และ client ของ Firebase ที่ใช้จัดการบัญชี */
+    /**
+     * รับ DAO และ client ของ Firebase ที่ใช้จัดการบัญชี
+     *
+     * @param accounts ตัวช่วย AdminAccountDao ที่เมธอดนี้เรียกใช้
+     * @param firebase ตัวช่วย FirebaseAccountClient ที่เมธอดนี้เรียกใช้
+     */
     public AdminAccountService(AdminAccountDao accounts, FirebaseAccountClient firebase) {
         this.accounts = accounts;
         this.firebase = firebase;
     }
 
-    /** สร้างบัญชีใหม่ (เฉพาะ ADMIN): จองชื่อ สร้างผู้ใช้ใน Firebase เตรียมโปรไฟล์ แล้วเปิดใช้งาน */
+    /**
+     * สร้างบัญชีใหม่ (เฉพาะ ADMIN): จองชื่อ สร้างผู้ใช้ใน Firebase เตรียมโปรไฟล์ แล้วเปิดใช้งาน
+     *
+     * @param actor โปรไฟล์ของผู้ใช้ที่สั่งทำรายการ
+     * @param body ค่า body ชนิด {@code Map<String, Object>} ที่เมธอดรับมา
+     * @return โปรไฟล์บัญชี
+     */
     public UserProfile create(UserProfile actor, Map<String, Object> body) {
         AdminAccess.require(actor);
         AdminRequests.AccountCreate request = AdminRequests.accountCreate(body);
@@ -31,13 +42,26 @@ public class AdminAccountService {
         return accounts.activate(pending);
     }
 
-    /** แก้ไขข้อมูลบัญชีตาม uid (เฉพาะ ADMIN) */
+    /**
+     * แก้ไขข้อมูลบัญชีตาม uid (เฉพาะ ADMIN)
+     *
+     * @param actor โปรไฟล์ของผู้ใช้ที่สั่งทำรายการ
+     * @param uid รหัสบัญชีผู้ใช้ใน Firebase
+     * @param body ค่า body ชนิด {@code Map<String, Object>} ที่เมธอดรับมา
+     * @return โปรไฟล์บัญชี
+     */
     public UserProfile patch(UserProfile actor, String uid, Map<String, Object> body) {
         AdminAccess.require(actor);
         return accounts.patch(AdminRequests.uid(uid), AdminRequests.accountPatch(body));
     }
 
-    /** ตั้งรหัสผ่านใหม่ให้บัญชีที่ระบบนี้ดูแลอยู่ (เฉพาะ ADMIN) */
+    /**
+     * ตั้งรหัสผ่านใหม่ให้บัญชีที่ระบบนี้ดูแลอยู่ (เฉพาะ ADMIN)
+     *
+     * @param actor โปรไฟล์ของผู้ใช้ที่สั่งทำรายการ
+     * @param uid รหัสบัญชีผู้ใช้ใน Firebase
+     * @param body ข้อมูลที่รับมา ได้แก่ รหัสผ่านชั่วคราวใหม่ (temporaryPassword)
+     */
     public void resetPassword(UserProfile actor, String uid, Map<String, Object> body) {
         AdminAccess.require(actor);
         String validatedUid = AdminRequests.uid(uid);

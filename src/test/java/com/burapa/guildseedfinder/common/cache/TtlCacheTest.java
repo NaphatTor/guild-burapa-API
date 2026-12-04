@@ -21,8 +21,24 @@ class TtlCacheTest {
     /** นาฬิกาที่เลื่อนเวลาเองได้ */
     static final class MovableClock extends Clock {
         Instant now = Instant.parse("2026-10-29T00:00:00Z");
+        /**
+         * อ่านค่าในส่วน Zone
+         *
+         * @return ค่าชนิด ZoneOffset
+         */
         @Override public ZoneOffset getZone() { return ZoneOffset.UTC; }
+        /**
+         * ส่งผลจาก withZone กลับให้ส่วนที่เรียกใช้
+         *
+         * @param zone ค่า zone ชนิด ZoneId ที่เมธอดรับมา
+         * @return ค่าชนิด Clock
+         */
         @Override public Clock withZone(ZoneId zone) { return this; }
+        /**
+         * ส่งผลจาก instant กลับให้ส่วนที่เรียกใช้
+         *
+         * @return วันและเวลา
+         */
         @Override public Instant instant() { return now; }
     }
 
@@ -30,8 +46,14 @@ class TtlCacheTest {
     private final AtomicInteger loads = new AtomicInteger();
     private final TtlCache<String> cache = new TtlCache<>(Duration.ofMinutes(5), clock);
 
+    /**
+     * ส่งผลจาก load กลับให้ส่วนที่เรียกใช้
+     *
+     * @return ข้อความ
+     */
     private String load() { return "v" + loads.incrementAndGet(); }
 
+    /** ทดสอบกรณี servesTheStoredValueUntilItExpires */
     @Test
     void servesTheStoredValueUntilItExpires() {
         assertEquals("v1", cache.get(this::load));
@@ -42,6 +64,7 @@ class TtlCacheTest {
         assertEquals(2, loads.get());
     }
 
+    /** ทดสอบกรณี invalidateForcesTheNextReadToLoad */
     @Test
     void invalidateForcesTheNextReadToLoad() {
         cache.get(this::load);
@@ -49,6 +72,7 @@ class TtlCacheTest {
         assertEquals("v2", cache.get(this::load));
     }
 
+    /** ทดสอบกรณี aLoadThatOverlapsAnInvalidateIsReturnedButNotStored */
     @Test
     void aLoadThatOverlapsAnInvalidateIsReturnedButNotStored() {
         assertEquals("stale", cache.get(() -> { cache.invalidate(); return "stale"; }));
@@ -56,12 +80,14 @@ class TtlCacheTest {
         assertEquals("v1", cache.get(this::load));
     }
 
+    /** ทดสอบกรณี aFailedLoadStoresNothing */
     @Test
     void aFailedLoadStoresNothing() {
         assertThrows(IllegalStateException.class, () -> cache.get(() -> { throw new IllegalStateException(); }));
         assertEquals("v1", cache.get(this::load));
     }
 
+    /** ทดสอบกรณี simultaneousMissesShareOneLoad */
     @Test
     void simultaneousMissesShareOneLoad() throws Exception {
         CountDownLatch entered = new CountDownLatch(1);
@@ -82,6 +108,7 @@ class TtlCacheTest {
         assertEquals(1, loads.get());
     }
 
+    /** ทดสอบกรณี aWaiterGetsTheSameFailureAndNothingIsStored */
     @Test
     void aWaiterGetsTheSameFailureAndNothingIsStored() throws Exception {
         CountDownLatch entered = new CountDownLatch(1);
@@ -105,6 +132,7 @@ class TtlCacheTest {
         assertEquals("v1", cache.get(this::load));
     }
 
+    /** ทดสอบกรณี zeroTtlDisablesCaching */
     @Test
     void zeroTtlDisablesCaching() {
         TtlCache<String> disabled = new TtlCache<String>(Duration.ZERO, clock);
@@ -113,6 +141,7 @@ class TtlCacheTest {
         assertEquals(2, loads.get());
     }
 
+    /** ทดสอบกรณี eachChangeClearsOnlyTheListsItAffects */
     @Test
     void eachChangeClearsOnlyTheListsItAffects() {
         ReadCaches caches = new ReadCaches(Duration.ofMinutes(5), clock);
@@ -134,6 +163,7 @@ class TtlCacheTest {
         assertArrayEquals(new int[] { 2, 3, 4, 3 }, values(counts));
     }
 
+    /** ทดสอบกรณี partsOfOneKeyAreCachedSeparatelyAndClearedTogether */
     @Test
     void partsOfOneKeyAreCachedSeparatelyAndClearedTogether() {
         ReadCaches caches = new ReadCaches(Duration.ofMinutes(5), clock);
@@ -148,6 +178,7 @@ class TtlCacheTest {
         assertEquals(4, loads.get());
     }
 
+    /** ทดสอบกรณี tooManyPartsResetTheKeyInsteadOfGrowingWithoutLimit */
     @Test
     void tooManyPartsResetTheKeyInsteadOfGrowingWithoutLimit() {
         ReadCaches caches = new ReadCaches(Duration.ofMinutes(5), clock);
@@ -160,6 +191,12 @@ class TtlCacheTest {
         assertEquals(ReadCaches.MAX_PARTS + 2, loads.get()); // the reset dropped part 0
     }
 
+    /**
+     * ส่งผลจาก values กลับให้ส่วนที่เรียกใช้
+     *
+     * @param counts ค่า counts ชนิด AtomicInteger[] ที่เมธอดรับมา
+     * @return ค่าชนิด int[]
+     */
     private static int[] values(AtomicInteger[] counts) {
         int[] result = new int[counts.length];
         for (int i = 0; i < counts.length; i++) result[i] = counts[i].get();

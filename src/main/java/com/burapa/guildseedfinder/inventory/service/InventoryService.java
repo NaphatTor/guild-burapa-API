@@ -23,12 +23,25 @@ public class InventoryService {
     private final InventoryDao inventory;
     private final ReadCaches caches;
 
-    /** สร้าง service โดยรับ MemberService, FlowerService และ InventoryDao เข้ามาใช้ */
+    /**
+     * สร้าง service โดยรับ MemberService, FlowerService และ InventoryDao เข้ามาใช้
+     *
+     * @param members ตัวช่วย MemberService ที่เมธอดนี้เรียกใช้
+     * @param flowers ตัวช่วย FlowerService ที่เมธอดนี้เรียกใช้
+     * @param inventory ตัวช่วย InventoryDao ที่เมธอดนี้เรียกใช้
+     */
     public InventoryService(MemberService members, FlowerService flowers, InventoryDao inventory) {
         this(members, flowers, inventory, ReadCaches.disabled());
     }
 
-    /** ตัวที่ Spring ใช้: ผลรวมถูกจำไว้ใน ReadCaches และล้างเมื่อมีการบันทึกคลัง ดอกไม้ หรือสมาชิก */
+    /**
+     * ตัวที่ Spring ใช้: ผลรวมถูกจำไว้ใน ReadCaches และล้างเมื่อมีการบันทึกคลัง ดอกไม้ หรือสมาชิก
+     *
+     * @param members ตัวช่วย MemberService ที่เมธอดนี้เรียกใช้
+     * @param flowers ตัวช่วย FlowerService ที่เมธอดนี้เรียกใช้
+     * @param inventory ตัวช่วย InventoryDao ที่เมธอดนี้เรียกใช้
+     * @param caches ตัวช่วย ReadCaches ที่เมธอดนี้เรียกใช้
+     */
     @Autowired
     public InventoryService(MemberService members, FlowerService flowers, InventoryDao inventory, ReadCaches caches) {
         this.members = members;
@@ -37,9 +50,18 @@ public class InventoryService {
         this.caches = caches;
     }
 
-    /** รวมดอกไม้ที่ active กับเจ้าของเมล็ด โดยเรียงเจ้าของตาม gameName แล้ว memberId */
+    /**
+     * รวมดอกไม้ที่ active กับเจ้าของเมล็ด โดยเรียงเจ้าของตาม gameName แล้ว memberId
+     *
+     * @return รายการข้อมูลดอกไม้และสมาชิกที่มีดอกไม้นั้น
+     */
     public List<InventoryRow> list() { return caches.get(ReadCaches.Key.INVENTORY, this::load); }
 
+    /**
+     * เรียก flowers.listActive แล้วส่งผลกลับให้ผู้เรียก
+     *
+     * @return รายการข้อมูลดอกไม้และสมาชิกที่มีดอกไม้นั้น
+     */
     private List<InventoryRow> load() {
         Map<String, MemberSummary> activeMembers = new HashMap<>();
         for (MemberSummary member : members.listActive()) activeMembers.put(member.memberId(), member);

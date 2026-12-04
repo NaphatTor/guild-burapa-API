@@ -17,6 +17,7 @@ class FlowerNameTest {
     private static final String BEL = String.valueOf((char) 7);
     private static final String ZWJ = String.valueOf((char) 0x200D);
 
+    /** ทดสอบกรณี whitespaceCaseAndUnicodeCompositionShareOneId */
     @Test
     void whitespaceCaseAndUnicodeCompositionShareOneId() {
         String left = FlowerName.normalize("  CAFÉ  Blue  ");
@@ -27,6 +28,7 @@ class FlowerNameTest {
         assertFalse(FlowerName.id(left).contains("/"));
     }
 
+    /** ทดสอบกรณี nonBreakingSpaceAndIdeographicSpaceAreStrippedSoNoDuplicateFlowerAppears */
     @Test
     void nonBreakingSpaceAndIdeographicSpaceAreStrippedSoNoDuplicateFlowerAppears() {
         assertEquals("rose", FlowerName.normalize(NBSP + "Rose"));
@@ -36,6 +38,7 @@ class FlowerNameTest {
         assertThrows(InvalidRequestException.class, () -> FlowerName.normalize(NBSP + IDEOGRAPHIC_SPACE));
     }
 
+    /** ทดสอบกรณี invisibleCharactersDoNotCreateLookAlikeFlowersAndEmojiJoinersSurvive */
     @Test
     void invisibleCharactersDoNotCreateLookAlikeFlowersAndEmojiJoinersSurvive() {
         String plain = FlowerName.id(FlowerName.normalize("Rose"));
@@ -47,6 +50,7 @@ class FlowerNameTest {
         assertEquals(family, FlowerName.display(family));
     }
 
+    /** ทดสอบกรณี lengthLimitCountsCharactersSoFiftyOneEmojiAreAccepted */
     @Test
     void lengthLimitCountsCharactersSoFiftyOneEmojiAreAccepted() {
         String emoji = new StringBuilder().appendCodePoint(0x1F338).toString();
@@ -54,6 +58,7 @@ class FlowerNameTest {
         assertThrows(InvalidRequestException.class, () -> FlowerName.normalize(emoji.repeat(101)));
     }
 
+    /** ทดสอบกรณี loneSurrogateIsRejectedButAValidPairIsKept */
     @Test
     void loneSurrogateIsRejectedButAValidPairIsKept() {
         String lone = String.valueOf((char) 0xD800), pair = new StringBuilder().appendCodePoint(0x1F338).toString();
@@ -62,6 +67,7 @@ class FlowerNameTest {
         assertEquals(pair, FlowerName.normalize(pair));
     }
 
+    /** ทดสอบกรณี emptyNameIsRejected */
     @Test
     void emptyNameIsRejected() {
         assertThrows(InvalidRequestException.class, () -> FlowerName.normalize(null));

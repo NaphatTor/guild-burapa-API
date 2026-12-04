@@ -43,14 +43,26 @@ class PerformanceEmulatorTest {
     }
     @AfterAll static void close() throws Exception { if (db != null) db.close(); }
 
+    /**
+     * ส่งผลจาก member กลับให้ส่วนที่เรียกใช้
+     *
+     * @param active สถานะเปิดใช้งาน
+     * @return ข้อความ
+     */
     static String member(boolean active) throws Exception {
         String id = "performance-" + UUID.randomUUID();
         db.collection("members").document(id).create(Map.of("gameName", "Synthetic performance fixture", "active", active,
                 "seedVersion", 0L)).get();
         return id;
     }
+    /**
+     * เรียก ThreadLocalRandom.current แล้วส่งผลกลับให้ผู้เรียก
+     *
+     * @return จำนวนเต็ม
+     */
     static int freshRound() { return ThreadLocalRandom.current().nextInt(50_000, 99_999); }
 
+    /** ทดสอบกรณี roundsAreUniqueAndScoresKeepTheirFourStates */
     @Test
     void roundsAreUniqueAndScoresKeepTheirFourStates() throws Exception {
         int round = freshRound();
@@ -70,6 +82,7 @@ class PerformanceEmulatorTest {
         assertTrue(dao.scoresForMember(absent).isEmpty());
     }
 
+    /** ทดสอบกรณี scoreBatchIsAllOrNothing */
     @Test
     void scoreBatchIsAllOrNothing() throws Exception {
         int round = freshRound();
@@ -83,6 +96,7 @@ class PerformanceEmulatorTest {
                 List.of(new PerformanceRequests.ScoreWrite(active, ScoreKind.ABSENT, null)), "fixture-admin"));
     }
 
+    /** ทดสอบกรณี donationHistoryKeepsEverySnapshotAndLatestIsNeverASum */
     @Test
     void donationHistoryKeepsEverySnapshotAndLatestIsNeverASum() throws Exception {
         String id = member(true);
@@ -97,6 +111,7 @@ class PerformanceEmulatorTest {
         assertThrows(InvalidRequestException.class, () -> dao.addDonation(member(false), new DonationRecord(1, "2026-10-25"), "fixture-admin"));
     }
 
+    /** ทดสอบกรณี importApplyIsRepeatableAndSkipsDepartedMembers */
     @Test
     void importApplyIsRepeatableAndSkipsDepartedMembers() throws Exception {
         String alpha = member(true), beta = member(true);
@@ -127,6 +142,7 @@ class PerformanceEmulatorTest {
         assertEquals(new DonationRecord(100, "2026-10-25"), history.latest());
         assertEquals(List.of("Import Gone"), again.skippedDeparted);
     }
+    /** ทดสอบกรณี historyIsWrittenWithTheScoreAndRepeatsAreSkipped */
     @Test
     void historyIsWrittenWithTheScoreAndRepeatsAreSkipped() throws Exception {
         int round = freshRound();
@@ -165,6 +181,7 @@ class PerformanceEmulatorTest {
         assertTrue(dao.scoresForMember(b).isEmpty(), "the clear really deleted the score");
     }
 
+    /** ทดสอบกรณี aRejectedBatchLeavesNeitherScoresNorHistory */
     @Test
     void aRejectedBatchLeavesNeitherScoresNorHistory() throws Exception {
         int round = freshRound();
@@ -177,6 +194,7 @@ class PerformanceEmulatorTest {
         assertTrue(dao.scoresForMember(active).isEmpty());
     }
 
+    /** ทดสอบกรณี dataStoredBeforeHistoryExistedStillReadsAndEdits */
     @Test
     void dataStoredBeforeHistoryExistedStillReadsAndEdits() throws Exception {
         int round = freshRound();

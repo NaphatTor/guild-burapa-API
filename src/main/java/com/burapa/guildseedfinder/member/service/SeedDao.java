@@ -27,10 +27,19 @@ import com.google.cloud.firestore.Transaction;
 public class SeedDao {
     private final Firestore firestore;
 
-    /** สร้าง DAO โดยรับ Firestore เข้ามาใช้ */
+    /**
+     * สร้าง DAO โดยรับ Firestore เข้ามาใช้
+     *
+     * @param firestore ตัวเชื่อมต่อฐานข้อมูล Firestore
+     */
     public SeedDao(Firestore firestore) { this.firestore = firestore; }
 
-    /** โหลดเมล็ดพันธุ์ของสมาชิกและ seedVersion ใน transaction เดียว */
+    /**
+     * โหลดเมล็ดพันธุ์ของสมาชิกและ seedVersion ใน transaction เดียว
+     *
+     * @param memberId รหัสสมาชิก
+     * @return รายการดอกไม้ของสมาชิกพร้อมเลขเวอร์ชัน
+     */
     public SeedInventory load(String memberId) {
         DocumentReference memberRef = firestore.collection("members").document(memberId);
         return FirestoreCalls.await(firestore.runTransaction(transaction -> {
@@ -41,7 +50,14 @@ public class SeedDao {
         }), 15);
     }
 
-    /** บันทึกเมล็ดพันธุ์ใน transaction โดยเช็ค version ก่อน (optimistic lock) ถ้าไม่ตรงโยน ConflictException */
+    /**
+     * บันทึกเมล็ดพันธุ์ใน transaction โดยเช็ค version ก่อน (optimistic lock) ถ้าไม่ตรงโยน ConflictException
+     *
+     * @param memberId รหัสสมาชิก
+     * @param expectedVersion เลขเวอร์ชันที่หน้าเว็บอ่านมาก่อนเริ่มแก้ไข
+     * @param flowerIds รายการรหัสดอกไม้
+     * @return รายการดอกไม้ของสมาชิกพร้อมเลขเวอร์ชัน
+     */
     public SeedInventory save(String memberId, long expectedVersion, List<String> flowerIds) {
         DocumentReference memberRef = firestore.collection("members").document(memberId);
         CollectionReference seeds = memberRef.collection("seeds");
@@ -69,7 +85,12 @@ public class SeedDao {
         }), 20);
     }
 
-    /** One batched transactional read for every newly added flower instead of up to 400 sequential round trips. */
+    /**
+     * One batched transactional read for every newly added flower instead of up to 400 sequential round trips.
+     *
+     * @param transaction ชุดงาน Firestore ที่อ่านหรือบันทึกข้อมูลร่วมกัน
+     * @param flowerIds รายการรหัสดอกไม้
+     */
     private void requireActiveFlowers(Transaction transaction, Set<String> flowerIds)
             throws Exception {
         if (flowerIds.isEmpty()) return;
@@ -79,7 +100,12 @@ public class SeedDao {
             if (!flower.exists() || !Boolean.TRUE.equals(flower.getBoolean("active"))) throw new InvalidRequestException();
     }
 
-    /** ตรวจว่าสมาชิก active อยู่และอ่านค่า seedVersion ที่ถูกต้องออกมา */
+    /**
+     * ตรวจว่าสมาชิก active อยู่และอ่านค่า seedVersion ที่ถูกต้องออกมา
+     *
+     * @param document เอกสารที่ใช้เป็นข้อมูลต้นทาง
+     * @return จำนวนเต็ม
+     */
     private static long activeVersion(DocumentSnapshot document) {
         if (!document.exists() || !Boolean.TRUE.equals(document.getBoolean("active")))
             throw new ResourceNotFoundException();

@@ -49,6 +49,7 @@ class PerformanceApiTest {
     @Autowired PerformanceDao dao;
     @Autowired MemberService members;
 
+    /** เตรียมข้อมูลและตัวช่วยก่อนทดสอบแต่ละกรณี */
     @BeforeEach void setup() {
         reset(dao, members);
         when(dao.threshold()).thenReturn(230);
@@ -61,6 +62,7 @@ class PerformanceApiTest {
         when(dao.saveThreshold(anyInt(), any())).thenAnswer(call -> call.getArgument(0));
     }
 
+    /** ทดสอบกรณี membersAndAdminsCanReadButAnonymousAndInactiveCannot */
     @Test
     void membersAndAdminsCanReadButAnonymousAndInactiveCannot() throws Exception {
         mvc.perform(get("/api/v1/performance")).andExpect(status().isUnauthorized());
@@ -80,6 +82,7 @@ class PerformanceApiTest {
         }
     }
 
+    /** ทดสอบกรณี everyAdminWriteRejectsAnonymousMemberAndInactive */
     @Test
     void everyAdminWriteRejectsAnonymousMemberAndInactive() throws Exception {
         for (String token : new String[]{null, "member", "inactive"}) {
@@ -96,6 +99,7 @@ class PerformanceApiTest {
         verify(dao, never()).updateRoundDate(anyInt(), any(), any());
     }
 
+    /** ทดสอบกรณี adminCanCreateRoundsSaveScoresDonationsAndThreshold */
     @Test
     void adminCanCreateRoundsSaveScoresDonationsAndThreshold() throws Exception {
         mvc.perform(post("/api/v1/admin/performance/rounds").header("Authorization", "Bearer admin")
@@ -113,6 +117,7 @@ class PerformanceApiTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.passThreshold").value(250));
     }
 
+    /** ทดสอบกรณี invalidInputAndConflictsUseTheExistingEnvelope */
     @Test
     void invalidInputAndConflictsUseTheExistingEnvelope() throws Exception {
         mvc.perform(get("/api/v1/performance?recentRounds=abc").header("Authorization", "Bearer member"))
@@ -133,6 +138,7 @@ class PerformanceApiTest {
                 .andExpect(status().isServiceUnavailable());
     }
 
+    /** ทดสอบกรณี standingsAreReadableByMembersAndHistoryOnlyByAdmins */
     @Test
     void standingsAreReadableByMembersAndHistoryOnlyByAdmins() throws Exception {
         when(dao.scoresForRounds(List.of(7))).thenReturn(List.of(new ScoreEntry("m-1", 7, ScoreKind.SCORE, 0)));
@@ -159,6 +165,11 @@ class PerformanceApiTest {
                 .andExpect(jsonPath("$[0].actorName").value("admin1"));
     }
 
+    /**
+     * เรียก List.of แล้วส่งผลกลับให้ผู้เรียก
+     *
+     * @return รายการค่าชนิด MockHttpServletRequestBuilder
+     */
     private static List<MockHttpServletRequestBuilder> writes() {
         return List.of(post("/api/v1/admin/performance/rounds").content("{\"roundNo\":8,\"date\":\"2026-11-08\"}"),
                 patch("/api/v1/admin/performance/rounds/8").content("{\"date\":\"2026-11-09\"}"),
@@ -172,15 +183,40 @@ class PerformanceApiTest {
     @Import({SecurityConfiguration.class, FirebaseBearerTokenFilter.class, ApiErrorWriter.class, ApiExceptionHandler.class,
             PerformanceController.class, PerformanceAdminController.class, PerformanceService.class})
     static class TestApplication {
+        /**
+         * เรียก mock แล้วส่งผลกลับให้ผู้เรียก
+         *
+         * @return ค่าชนิด PerformanceDao
+         */
         @Bean PerformanceDao dao() { return mock(PerformanceDao.class); }
+        /**
+         * เรียก mock แล้วส่งผลกลับให้ผู้เรียก
+         *
+         * @return ค่าชนิด MemberService
+         */
         @Bean MemberService members() { return mock(MemberService.class); }
+        /**
+         * เรียก ReadCaches.disabled แล้วส่งผลกลับให้ผู้เรียก
+         *
+         * @return ค่าชนิด ReadCaches
+         */
         @Bean ReadCaches caches() { return ReadCaches.disabled(); }
+        /**
+         * เตรียม ค่าชนิด IdTokenVerifier ให้ Spring นำไปใช้งาน
+         *
+         * @return ค่าชนิด IdTokenVerifier
+         */
         @Bean IdTokenVerifier verifier() {
             return token -> switch (token) {
                 case "admin", "member", "inactive" -> token;
                 default -> throw new BadCredentialsException("Invalid test token");
             };
         }
+        /**
+         * เตรียม ค่าชนิด UserProfileResolver ให้ Spring นำไปใช้งาน
+         *
+         * @return ค่าชนิด UserProfileResolver
+         */
         @Bean UserProfileResolver profiles() {
             return uid -> switch (uid) {
                 case "admin" -> new UserProfile(uid, "admin1", UserRole.ADMIN, null, true);

@@ -15,6 +15,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PerformanceRequestsTest {
+    /** ทดสอบกรณี dateAcceptsOnlyFourDigitYearIsoDates */
     @Test
     void dateAcceptsOnlyFourDigitYearIsoDates() {
         assertEquals("2026-09-20", PerformanceRequests.date("2026-09-20"));
@@ -22,6 +23,7 @@ class PerformanceRequestsTest {
             assertThrows(InvalidRequestException.class, () -> PerformanceRequests.date(bad), bad);
     }
 
+    /** ทดสอบกรณี roundNeedsNumberAndRealIsoDate */
     @Test
     void roundNeedsNumberAndRealIsoDate() {
         assertEquals(new CompetitionRound(7, "2026-11-01"), PerformanceRequests.roundCreate(Map.of("roundNo", 7, "date", "2026-11-01")));
@@ -33,6 +35,7 @@ class PerformanceRequestsTest {
             assertThrows(InvalidRequestException.class, () -> PerformanceRequests.roundCreate(bad), bad.toString());
     }
 
+    /** ทดสอบกรณี scoreZeroNoScoreAbsentAndClearStayDistinct */
     @Test
     void scoreZeroNoScoreAbsentAndClearStayDistinct() {
         List<PerformanceRequests.ScoreWrite> entries = PerformanceRequests.scores(Map.of("entries", List.of(
@@ -48,6 +51,7 @@ class PerformanceRequestsTest {
         assertEquals(1098, entries.get(4).score());
     }
 
+    /** ทดสอบกรณี invalidScoreEntriesAreRejected */
     @Test
     void invalidScoreEntriesAreRejected() {
         List<Object> bad = List.of(
@@ -66,6 +70,7 @@ class PerformanceRequestsTest {
                 Map.of("memberId", "m-1", "kind", "ABSENT"), Map.of("memberId", "m-1", "kind", "NO_SCORE")))));
     }
 
+    /** ทดสอบกรณี donationIsAWholeCumulativeTotalWithDate */
     @Test
     void donationIsAWholeCumulativeTotalWithDate() {
         assertEquals(new DonationRecord(6980, "2026-10-25"), PerformanceRequests.donation(Map.of("total", 6980, "recordedOn", "2026-10-25")));
@@ -75,6 +80,7 @@ class PerformanceRequestsTest {
         assertThrows(InvalidRequestException.class, () -> PerformanceRequests.donation(Map.of("total", 10)));
     }
 
+    /** ทดสอบกรณี thresholdAndWindowBounds */
     @Test
     void thresholdAndWindowBounds() {
         assertEquals(230, PerformanceRequests.threshold(Map.of("passThreshold", 230)));
@@ -88,6 +94,7 @@ class PerformanceRequestsTest {
             assertThrows(InvalidRequestException.class, () -> PerformanceRequests.roundNo(bad), bad);
     }
 
+    /** ทดสอบกรณี latestDonationIsTheNewestSnapshotNeverASum */
     @Test
     void latestDonationIsTheNewestSnapshotNeverASum() {
         DonationRecord october4 = new DonationRecord(3330, "2026-10-04");
@@ -101,6 +108,13 @@ class PerformanceRequestsTest {
         assertEquals(sameDayFix, DonationLatest.choose(october25, sameDayFix));
     }
 
+    /**
+     * ส่งผลจาก nullScore กลับให้ส่วนที่เรียกใช้
+     *
+     * @param memberId รหัสสมาชิก
+     * @param kind ค่า kind ชนิด String ที่เมธอดรับมา
+     * @return ข้อมูลที่จับคู่คีย์กับค่าตามชนิด {@code Map<String, Object>}
+     */
     private static Map<String, Object> nullScore(String memberId, String kind) {
         HashMap<String,Object> map = new HashMap<String, Object>();
         map.put("memberId", memberId); map.put("kind", kind); map.put("score", null);

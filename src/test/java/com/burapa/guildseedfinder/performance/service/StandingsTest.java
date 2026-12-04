@@ -18,13 +18,44 @@ class StandingsTest {
     static final List<MemberSummary> ACTIVE = List.of(member("a", "Alpha"), member("b", "Bravo"), member("c", "Charlie"),
             member("d", "Delta"), member("e", "Echo"));
 
+    /**
+     * ส่งผลจาก member กลับให้ส่วนที่เรียกใช้
+     *
+     * @param id ค่า id ชนิด String ที่เมธอดรับมา
+     * @param name ชื่อที่จะนำไปใช้
+     * @return ข้อมูลสรุปของสมาชิก
+     */
     static MemberSummary member(String id, String name) { return new MemberSummary(id, name, null, true, 0); }
+    /**
+     * ส่งผลจาก score กลับให้ส่วนที่เรียกใช้
+     *
+     * @param id ค่า id ชนิด String ที่เมธอดรับมา
+     * @param round ค่า round ชนิด int ที่เมธอดรับมา
+     * @param value ค่า value ชนิด int ที่เมธอดรับมา
+     * @return ค่าชนิด ScoreEntry
+     */
     static ScoreEntry score(String id, int round, int value) { return new ScoreEntry(id, round, ScoreKind.SCORE, value); }
+    /**
+     * ส่งผลจาก kind กลับให้ส่วนที่เรียกใช้
+     *
+     * @param id ค่า id ชนิด String ที่เมธอดรับมา
+     * @param round ค่า round ชนิด int ที่เมธอดรับมา
+     * @param kind ค่า kind ชนิด ScoreKind ที่เมธอดรับมา
+     * @return ค่าชนิด ScoreEntry
+     */
     static ScoreEntry kind(String id, int round, ScoreKind kind) { return new ScoreEntry(id, round, kind, null); }
+    /**
+     * เรียก standings.entries แล้วส่งผลกลับให้ผู้เรียก
+     *
+     * @param standings ตารางอันดับของรอบ ที่ส่งเข้าเมธอด
+     * @param id ค่า id ชนิด String ที่เมธอดรับมา
+     * @return ค่าชนิด StandingEntry
+     */
     static StandingEntry entry(RoundStandings standings, String id) {
         return standings.entries().stream().filter(item -> item.memberId().equals(id)).findFirst().orElseThrow();
     }
 
+    /** ทดสอบกรณี tiesShareARankAndTheNextRankSkipsZeroIsRankedOtherStatesAreNot */
     @Test
     void tiesShareARankAndTheNextRankSkipsZeroIsRankedOtherStatesAreNot() {
         RoundStandings standings = Standings.compute(R8, R7, 230, ACTIVE, List.of(score("a", 8, 500), score("b", 8, 500),
@@ -43,6 +74,7 @@ class StandingsTest {
         assertEquals(1, standings.absent());
     }
 
+    /** ทดสอบกรณี movementOnlyWhenBothRoundsAreCompleteAndBothScoresAreNumbers */
     @Test
     void movementOnlyWhenBothRoundsAreCompleteAndBothScoresAreNumbers() {
         List<ScoreEntry> previous = List.of(score("a", 7, 100), score("b", 7, 300), score("c", 7, 200),
@@ -62,6 +94,7 @@ class StandingsTest {
         assertEquals(7, standings.previousRoundNo());
     }
 
+    /** ทดสอบกรณี anIncompleteRoundStillRanksButShowsNoMovement */
     @Test
     void anIncompleteRoundStillRanksButShowsNoMovement() {
         List<ScoreEntry> previous = List.of(score("a", 7, 1), score("b", 7, 2), score("c", 7, 3), score("d", 7, 4), score("e", 7, 5));
@@ -80,6 +113,7 @@ class StandingsTest {
         assertTrue(previousIncomplete.entries().stream().allMatch(item -> item.rankChange() == null && item.scoreChange() == null));
     }
 
+    /** ทดสอบกรณี membersWhoLeftAndOtherRoundsAreIgnoredAndTheFirstRoundHasNoPrevious */
     @Test
     void membersWhoLeftAndOtherRoundsAreIgnoredAndTheFirstRoundHasNoPrevious() {
         RoundStandings standings = Standings.compute(R7, null, 230, ACTIVE.subList(0, 2),

@@ -33,6 +33,7 @@ class AdminDaoTest {
     private DocumentSnapshot index, user, member;
     private QuerySnapshot userQuery;
 
+    /** เตรียมข้อมูลและตัวช่วยก่อนทดสอบแต่ละกรณี */
     @BeforeEach @SuppressWarnings("unchecked")
     void setup() throws Exception {
         db = mock(Firestore.class); tx = mock(Transaction.class);
@@ -56,6 +57,7 @@ class AdminDaoTest {
         });
     }
 
+    /** ทดสอบกรณี reservationUsesCanonicalKeyAndContainsNoPassword */
     @Test
     void reservationUsesCanonicalKeyAndContainsNoPassword() {
         AdminRequests.AccountCreate request = new AdminRequests.AccountCreate("member1", "test123", UserRole.MEMBER, "member-1");
@@ -66,6 +68,7 @@ class AdminDaoTest {
                         && !values.containsKey("password") && pending.uid().equals(values.get("uid"))));
     }
 
+    /** ทดสอบกรณี reservationRejectsLegacyUsernameCaseVariantAndMissingMember */
     @Test
     void reservationRejectsLegacyUsernameCaseVariantAndMissingMember() {
         QueryDocumentSnapshot legacy = mock(QueryDocumentSnapshot.class); when(legacy.getString("username")).thenReturn(" Member1 ");
@@ -77,6 +80,7 @@ class AdminDaoTest {
         assertThrows(InvalidRequestException.class, () -> new AdminAccountDao(db).reserve(request));
     }
 
+    /** ทดสอบกรณี pendingReservationResumesSameUidButActiveReservationConflicts */
     @Test
     void pendingReservationResumesSameUidButActiveReservationConflicts() {
         when(index.exists()).thenReturn(true); when(index.getString("uid")).thenReturn("same-uid");
@@ -88,6 +92,7 @@ class AdminDaoTest {
         assertThrows(ConflictException.class, () -> new AdminAccountDao(db).reserve(request));
     }
 
+    /** ทดสอบกรณี preparingProfileIsInactiveAndContainsNoPassword */
     @Test
     void preparingProfileIsInactiveAndContainsNoPassword() {
         when(index.exists()).thenReturn(true);
@@ -100,6 +105,7 @@ class AdminDaoTest {
                         && !values.containsKey("password") && !values.containsKey("temporaryPassword")));
     }
 
+    /** ทดสอบกรณี memberPatchPreservesSeedsVersionAndCanClearNickname */
     @Test
     void memberPatchPreservesSeedsVersionAndCanClearNickname() {
         HashMap<String,Object> data = new HashMap<String, Object>(Map.of("gameName", "Player", "nickname", "Old", "active", true, "seedVersion", 7L));

@@ -21,9 +21,19 @@ public final class MigrationPlan {
     private final Map<String, String> mappings;
     private final Set<String> seedSources = new HashSet<>();
 
-    /** สร้างแผนว่างพร้อมเก็บ mapping ชื่อสมาชิกเป็น memberId (เรียกผ่าน parse) */
+    /**
+     * สร้างแผนว่างพร้อมเก็บ mapping ชื่อสมาชิกเป็น memberId (เรียกผ่าน parse)
+     *
+     * @param mappings ค่า mappings ชนิด {@code Map<String, String>} ที่เมธอดรับมา
+     */
     private MigrationPlan(Map<String, String> mappings) { this.mappings = mappings; }
-    /** อ่านเอกสาร export เป็นแผน แล้วตรวจ mapping ที่ไม่รู้จัก memberId ซ้ำ และ seed เกิน 400 */
+    /**
+     * อ่านเอกสาร export เป็นแผน แล้วตรวจ mapping ที่ไม่รู้จัก memberId ซ้ำ และ seed เกิน 400
+     *
+     * @param documents ค่า documents ชนิด {@code List<JsonObject>} ที่เมธอดรับมา
+     * @param mappings ค่า mappings ชนิด {@code Map<String, String>} ที่เมธอดรับมา
+     * @return ค่าชนิด MigrationPlan
+     */
     public static MigrationPlan parse(List<JsonObject> documents, Map<String, String> mappings) {
         MigrationPlan plan = new MigrationPlan(mappings);
         for (int i = 0; i < documents.size(); i++) plan.readMembers(documents.get(i), "input[" + i + "]");
@@ -34,35 +44,89 @@ public final class MigrationPlan {
         for (Map.Entry<String,Set<String>> entry : plan.seeds.entrySet()) if (entry.getValue().size() > 400) plan.error("TOO_MANY_SEEDS", "memberSeeds");
         return plan;
     }
-    /** นับ issue ระดับ ERROR */
+    /**
+     * นับ issue ระดับ ERROR
+     *
+     * @return จำนวนเต็ม
+     */
     public long errors() { return issues.stream().filter(issue -> issue.severity().equals("ERROR")).count(); }
-    /** นับ issue ระดับ WARNING */
+    /**
+     * นับ issue ระดับ WARNING
+     *
+     * @return จำนวนเต็ม
+     */
     public long warnings() { return issues.stream().filter(issue -> issue.severity().equals("WARNING")).count(); }
-    /** นับจำนวน seed ทั้งหมดของทุกสมาชิก */
+    /**
+     * นับจำนวน seed ทั้งหมดของทุกสมาชิก
+     *
+     * @return จำนวนเต็ม
+     */
     public int seedCount() { return seeds.values().stream().mapToInt(Set::size).sum(); }
-    /** บันทึก issue ระดับ ERROR ถ้ายังไม่มี issue เดียวกัน */
+    /**
+     * บันทึก issue ระดับ ERROR ถ้ายังไม่มี issue เดียวกัน
+     *
+     * @param code ค่า code ชนิด String ที่เมธอดรับมา
+     * @param location ค่า location ชนิด String ที่เมธอดรับมา
+     */
     public void error(String code, String location) { MigrationPlan.Issue issue = new Issue("ERROR", code, location); if (!issues.contains(issue)) issues.add(issue); }
-    /** บันทึก issue ระดับ WARNING ถ้ายังไม่มี issue เดียวกัน */
+    /**
+     * บันทึก issue ระดับ WARNING ถ้ายังไม่มี issue เดียวกัน
+     *
+     * @param code ค่า code ชนิด String ที่เมธอดรับมา
+     * @param location ค่า location ชนิด String ที่เมธอดรับมา
+     */
     public void warn(String code, String location) { MigrationPlan.Issue issue = new Issue("WARNING", code, location); if (!issues.contains(issue)) issues.add(issue); }
-    /** นับรายการซ้ำตามชนิดและบันทึก warning DUPLICATE_ ของชนิดนั้น */
+    /**
+     * นับรายการซ้ำตามชนิดและบันทึก warning DUPLICATE_ ของชนิดนั้น
+     *
+     * @param kind ค่า kind ชนิด String ที่เมธอดรับมา
+     * @param location ค่า location ชนิด String ที่เมธอดรับมา
+     */
     private void duplicate(String kind, String location) { duplicates.merge(kind, 1, Integer::sum); warn("DUPLICATE_" + kind.toUpperCase(Locale.ROOT), location); }
-    /** ตรวจว่า object มีเฉพาะ field ที่อนุญาต ถ้าไม่ใช่บันทึก error UNKNOWN_FIELDS */
+    /**
+     * ตรวจว่า object มีเฉพาะ field ที่อนุญาต ถ้าไม่ใช่บันทึก error UNKNOWN_FIELDS
+     *
+     * @param object ค่า object ชนิด JsonObject ที่เมธอดรับมา
+     * @param allowed ค่า allowed ชนิด {@code Set<String>} ที่เมธอดรับมา
+     * @param path ค่า path ชนิด String ที่เมธอดรับมา
+     */
     private void fields(JsonObject object, Set<String> allowed, String path) {
         if (!allowed.containsAll(object.keySet())) error("UNKNOWN_FIELDS", path);
     }
-    /** ดึง field ที่ต้องเป็น array ถ้าไม่ใช่บันทึก error แล้วคืน array ว่าง */
+    /**
+     * ดึง field ที่ต้องเป็น array ถ้าไม่ใช่บันทึก error แล้วคืน array ว่าง
+     *
+     * @param object ค่า object ชนิด JsonObject ที่เมธอดรับมา
+     * @param name ชื่อที่จะนำไปใช้
+     * @param path ค่า path ชนิด String ที่เมธอดรับมา
+     * @return ค่าชนิด JsonArray
+     */
     private JsonArray array(JsonObject object, String name, String path) {
         if (!object.has(name) || !object.get(name).isJsonArray()) { error("EXPECTED_ARRAY", path + "/" + name); return new JsonArray(); }
         return object.getAsJsonArray(name);
     }
-    /** ดึง field ที่ต้องเป็น string (nullable ยอมให้เป็น null) ผิดชนิดบันทึก error คืน null */
+    /**
+     * ดึง field ที่ต้องเป็น string (nullable ยอมให้เป็น null) ผิดชนิดบันทึก error คืน null
+     *
+     * @param object ค่า object ชนิด JsonObject ที่เมธอดรับมา
+     * @param name ชื่อที่จะนำไปใช้
+     * @param path ค่า path ชนิด String ที่เมธอดรับมา
+     * @param nullable ค่า nullable ชนิด boolean ที่เมธอดรับมา
+     * @return ข้อความ
+     */
     private String string(JsonObject object, String name, String path, boolean nullable) {
         JsonElement value = object.get(name);
         if (nullable && (value == null || value.isJsonNull())) return null;
         if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) { error("EXPECTED_STRING", path + "/" + name); return null; }
         return value.getAsString();
     }
-    /** ดึง gameName จัดรูป (NFC ตัดช่องว่าง) ต้องไม่ว่างและไม่เกิน 100 ตัวอักษร ไม่ผ่านคืน null */
+    /**
+     * ดึง gameName จัดรูป (NFC ตัดช่องว่าง) ต้องไม่ว่างและไม่เกิน 100 ตัวอักษร ไม่ผ่านคืน null
+     *
+     * @param object ค่า object ชนิด JsonObject ที่เมธอดรับมา
+     * @param path ค่า path ชนิด String ที่เมธอดรับมา
+     * @return ข้อความ
+     */
     private String gameName(JsonObject object, String path) {
         String value = string(object, "gameName", path, false);
         if (value == null) return null;
@@ -72,11 +136,26 @@ public final class MigrationPlan {
         if (value.isBlank() || value.codePointCount(0, value.length()) > 100) { error("INVALID_GAME_NAME", path); return null; }
         return value;
     }
-    /** ตรวจว่า id ใช้ได้ (ตัวอักษร ตัวเลข . _ - ยาวไม่เกิน 1500 และไม่ใช่ . หรือ ..) */
+    /**
+     * ตรวจว่า id ใช้ได้ (ตัวอักษร ตัวเลข . _ - ยาวไม่เกิน 1500 และไม่ใช่ . หรือ ..)
+     *
+     * @param id ค่า id ชนิด String ที่เมธอดรับมา
+     * @return ผลการตรวจสอบ (true หรือ false)
+     */
     public static boolean validId(String id) { return id != null && id.matches("[A-Za-z0-9._-]{1,1500}") && !id.equals(".") && !id.equals(".."); }
-    /** สร้าง memberId คงที่จากชื่อในเกม ในรูป legacy- ตามด้วย id ของชื่อ */
+    /**
+     * สร้าง memberId คงที่จากชื่อในเกม ในรูป legacy- ตามด้วย id ของชื่อ
+     *
+     * @param exactGameName ค่า exactGameName ชนิด String ที่เมธอดรับมา
+     * @return ข้อความ
+     */
     public static String stableMemberId(String exactGameName) { return "legacy-" + FlowerName.id(exactGameName); }
-    /** อ่านสมาชิกจากเอกสาร ตรวจ schema และ field จัดการสมาชิกซ้ำ รายงานปัญหา identity */
+    /**
+     * อ่านสมาชิกจากเอกสาร ตรวจ schema และ field จัดการสมาชิกซ้ำ รายงานปัญหา identity
+     *
+     * @param document เอกสารที่ใช้เป็นข้อมูลต้นทาง
+     * @param path ค่า path ชนิด String ที่เมธอดรับมา
+     */
     private void readMembers(JsonObject document, String path) {
         fields(document, Set.of("schemaVersion", "exportedAt", "sources", "warnings", "members", "flowers", "memberSeeds"), path);
         JsonElement version = document.get("schemaVersion");
@@ -109,7 +188,14 @@ public final class MigrationPlan {
             seeds.putIfAbsent(name, new LinkedHashSet<>());
         }
     }
-    /** ตรวจชื่อดอกไม้ เพิ่มเข้าแคตตาล็อกถ้ายังไม่มี คืน flowerId (ผิดรูปแบบคืน null) */
+    /**
+     * ตรวจชื่อดอกไม้ เพิ่มเข้าแคตตาล็อกถ้ายังไม่มี คืน flowerId (ผิดรูปแบบคืน null)
+     *
+     * @param value ค่า value ชนิด JsonElement ที่เมธอดรับมา
+     * @param path ค่า path ชนิด String ที่เมธอดรับมา
+     * @param fromSeeds ค่า fromSeeds ชนิด boolean ที่เมธอดรับมา
+     * @return ข้อความ
+     */
     private String flower(JsonElement value, String path, boolean fromSeeds) {
         if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) { error("EXPECTED_FLOWER_NAME", path); return null; }
         String raw = value.getAsString(), normalized;
@@ -120,7 +206,12 @@ public final class MigrationPlan {
         else { flowers.put(id, new Flower(id, clean, normalized)); if (fromSeeds) warn("SEED_FLOWER_ADDED_TO_CATALOG", path); }
         return id;
     }
-    /** อ่านดอกไม้และ seed ของสมาชิกแต่ละคน รวมเป็นชุด รายงานเจ้าของที่ไม่รู้จักหรือชุดไม่ตรงกัน */
+    /**
+     * อ่านดอกไม้และ seed ของสมาชิกแต่ละคน รวมเป็นชุด รายงานเจ้าของที่ไม่รู้จักหรือชุดไม่ตรงกัน
+     *
+     * @param document เอกสารที่ใช้เป็นข้อมูลต้นทาง
+     * @param path ค่า path ชนิด String ที่เมธอดรับมา
+     */
     private void readFlowersAndSeeds(JsonObject document, String path) {
         int index = 0;
         for (JsonElement name : array(document, "flowers", path)) flower(name, path + "/flowers[" + index++ + "]", false);

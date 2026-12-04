@@ -13,8 +13,16 @@ public enum ApiErrorCode {
 
     private final String message;
 
-    /** เก็บข้อความประจำรหัสข้อผิดพลาด */
+    /**
+     * เก็บข้อความประจำรหัสข้อผิดพลาด
+     *
+     * @param message ค่า message ชนิด String ที่เมธอดรับมา
+     */
     ApiErrorCode(String message) { this.message = message; }
-    /** คืนข้อความประจำรหัสข้อผิดพลาด */
+    /**
+     * คืนข้อความประจำรหัสข้อผิดพลาด
+     *
+     * @return ข้อความ
+     */
     public String message() { return message; }
 }

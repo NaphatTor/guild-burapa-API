@@ -31,6 +31,7 @@ class AdminLastAdminTest {
     private Query byMember;
     private AdminAccountDao dao;
 
+    /** เตรียมข้อมูลและตัวช่วยก่อนทดสอบแต่ละกรณี */
     @BeforeEach @SuppressWarnings("unchecked")
     void setup() throws Exception {
         Firestore db = mock(Firestore.class); tx = mock(Transaction.class);
@@ -60,6 +61,14 @@ class AdminLastAdminTest {
         dao = new AdminAccountDao(db);
     }
 
+    /**
+     * ส่งผลจาก profile กลับให้ส่วนที่เรียกใช้
+     *
+     * @param uid รหัสบัญชีผู้ใช้ใน Firebase
+     * @param role บทบาทของบัญชี
+     * @param active สถานะเปิดใช้งาน
+     * @return ข้อมูลเอกสารที่อ่านจาก Firestore
+     */
     private static DocumentSnapshot profile(String uid, String role, boolean active) {
         DocumentSnapshot snapshot = mock(DocumentSnapshot.class);
         when(snapshot.exists()).thenReturn(true); when(snapshot.getId()).thenReturn(uid);
@@ -67,18 +76,36 @@ class AdminLastAdminTest {
         return snapshot;
     }
 
+    /**
+     * ตั้งค่าค่าในส่วน Admins
+     *
+     * @param uids ค่า uids ชนิด String[] ที่เมธอดรับมา
+     */
     private void setAdmins(String... uids) {
         ArrayList<QueryDocumentSnapshot> documents = new ArrayList<QueryDocumentSnapshot>();
         for (String uid : uids) documents.add(adminDoc(uid));
         when(activeAdmins.getDocuments()).thenReturn(documents);
     }
 
+    /**
+     * ส่งผลจาก adminDoc กลับให้ส่วนที่เรียกใช้
+     *
+     * @param uid รหัสบัญชีผู้ใช้ใน Firebase
+     * @return ค่าชนิด QueryDocumentSnapshot
+     */
     private static QueryDocumentSnapshot adminDoc(String uid) {
         QueryDocumentSnapshot snapshot = mock(QueryDocumentSnapshot.class); when(snapshot.getId()).thenReturn(uid); return snapshot;
     }
 
+    /**
+     * เรียก AdminRequests.accountPatch แล้วส่งผลกลับให้ผู้เรียก
+     *
+     * @param body ค่า body ชนิด {@code Map<String, Object>} ที่เมธอดรับมา
+     * @return ค่าชนิด AdminRequests.AccountPatch
+     */
     private static AdminRequests.AccountPatch patch(Map<String, Object> body) { return AdminRequests.accountPatch(body); }
 
+    /** ทดสอบกรณี lastActiveAdminCannotBeDeactivatedOrDemoted */
     @Test
     void lastActiveAdminCannotBeDeactivatedOrDemoted() {
         setAdmins("admin-1");
@@ -87,6 +114,7 @@ class AdminLastAdminTest {
         verify(tx, never()).update(any(DocumentReference.class), anyMap());
     }
 
+    /** ทดสอบกรณี anotherActiveAdminAllowsTheChange */
     @Test
     void anotherActiveAdminAllowsTheChange() {
         setAdmins("admin-1", "admin-2");
@@ -94,6 +122,7 @@ class AdminLastAdminTest {
         verify(tx).update(eq(userRef), anyMap());
     }
 
+    /** ทดสอบกรณี changesThatKeepAnActiveAdminNeverCountAdmins */
     @Test
     void changesThatKeepAnActiveAdminNeverCountAdmins() {
         setAdmins("admin-1");
@@ -101,6 +130,7 @@ class AdminLastAdminTest {
         verify(tx, never()).get(any(Query.class));
     }
 
+    /** ทดสอบกรณี changingAnInactiveAdminOrAMemberIsUnaffected */
     @Test
     void changingAnInactiveAdminOrAMemberIsUnaffected() {
         setAdmins();

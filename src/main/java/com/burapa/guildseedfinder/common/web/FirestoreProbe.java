@@ -13,10 +13,18 @@ import com.google.cloud.firestore.DocumentSnapshot;
 public class FirestoreProbe {
     private final Firestore firestore;
 
-    /** รับ Firestore ที่ใช้ตรวจการเชื่อมต่อ */
+    /**
+     * รับ Firestore ที่ใช้ตรวจการเชื่อมต่อ
+     *
+     * @param firestore ตัวเชื่อมต่อฐานข้อมูล Firestore
+     */
     public FirestoreProbe(Firestore firestore) { this.firestore = firestore; }
 
-    /** ลองอ่านเอกสารคงที่ภายใน 5 วินาที คืน true ถ้าเชื่อมต่อได้ */
+    /**
+     * ลองอ่านเอกสารคงที่ภายใน 5 วินาที คืน true ถ้าเชื่อมต่อได้
+     *
+     * @return ผลการตรวจสอบ (true หรือ false)
+     */
     public boolean isReady() {
         // Read one fixed document; it need not exist. No data is created or returned.
         ApiFuture<DocumentSnapshot> pending = firestore.document("_health/connectivity").get();

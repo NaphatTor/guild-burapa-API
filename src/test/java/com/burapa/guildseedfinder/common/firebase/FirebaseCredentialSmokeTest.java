@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.fail;
 /** Opt-in read-only live check. Ordinary builds do not contact Firebase. */
 @EnabledIfEnvironmentVariable(named = "RUN_FIREBASE_LIVE_SMOKE", matches = "true")
 class FirebaseCredentialSmokeTest {
+    /** ทดสอบกรณี adcCanAuthenticateAndReadFirestoreWithoutReturningDocumentContents */
     @Test
     void adcCanAuthenticateAndReadFirestoreWithoutReturningDocumentContents() {
         FirebaseApp app = null;

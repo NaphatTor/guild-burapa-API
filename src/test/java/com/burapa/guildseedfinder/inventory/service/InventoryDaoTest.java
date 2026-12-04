@@ -19,12 +19,14 @@ import static org.mockito.Mockito.*;
 import java.util.Optional;
 
 class InventoryDaoTest {
+    /** ทดสอบกรณี parsesTheMembersMap */
     @Test
     void parsesTheMembersMap() {
         Optional<Map<String,List<String>>> parsed = InventoryDao.parse(Map.of("m1", List.of("f1", "f2"), "m2", List.of()));
         assertEquals(Map.of("m1", List.of("f1", "f2"), "m2", List.of()), parsed.orElseThrow());
     }
 
+    /** ทดสอบกรณี rejectsAnUnexpectedShape */
     @Test
     void rejectsAnUnexpectedShape() {
         assertTrue(InventoryDao.parse(null).isEmpty());
@@ -34,6 +36,7 @@ class InventoryDaoTest {
         assertTrue(InventoryDao.parse(Map.of("m1", List.of(" "))).isEmpty());
     }
 
+    /** ทดสอบกรณี aCompleteSummaryIsOneReadAndNoTransaction */
     @Test
     void aCompleteSummaryIsOneReadAndNoTransaction() throws Exception {
         Firestore firestore = summary(true, Map.of("m1", List.of("f1"), "m2", List.of("f1", "f2")));
@@ -42,6 +45,7 @@ class InventoryDaoTest {
         verify(firestore, never()).runTransaction(any(Transaction.Function.class));
     }
 
+    /** ทดสอบกรณี anIncompleteSummaryIsRebuilt */
     @Test
     void anIncompleteSummaryIsRebuilt() throws Exception {
         Firestore firestore = summary(false, Map.of());
@@ -51,6 +55,13 @@ class InventoryDaoTest {
         verify(firestore).runTransaction(any(Transaction.Function.class));
     }
 
+    /**
+     * ส่งผลจาก summary กลับให้ส่วนที่เรียกใช้
+     *
+     * @param complete ค่า complete ชนิด boolean ที่เมธอดรับมา
+     * @param members ค่า members ชนิด {@code Map<String, List<String>>} ที่เมธอดรับมา
+     * @return ตัวเชื่อมต่อฐานข้อมูล Firestore
+     */
     private static Firestore summary(boolean complete, Map<String, List<String>> members) {
         Firestore firestore = mock(Firestore.class);
         CollectionReference collection = mock(CollectionReference.class);

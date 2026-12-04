@@ -38,27 +38,55 @@ class InventorySummaryEmulatorTest {
     }
     @AfterAll static void close() throws Exception { if (db != null) db.close(); }
 
+    /**
+     * ส่งผลจาก member กลับให้ส่วนที่เรียกใช้
+     *
+     * @return ข้อความ
+     */
     static String member() throws Exception {
         String id = "summary-" + UUID.randomUUID();
         db.collection("members").document(id).create(Map.of("gameName", "Synthetic summary fixture",
                 "active", true, "seedVersion", 0L)).get(10, TimeUnit.SECONDS);
         return id;
     }
+    /**
+     * ส่งผลจาก flower กลับให้ส่วนที่เรียกใช้
+     *
+     * @return ข้อความ
+     */
     static String flower() {
         return new FlowerService(new FlowerDao(db)).create("summary flower " + UUID.randomUUID(), "summary-fixture").flowerId();
     }
+    /**
+     * ส่งผลจาก summarised กลับให้ส่วนที่เรียกใช้
+     *
+     * @param memberId รหัสสมาชิก
+     * @return รายการข้อความ
+     */
     static List<String> summarised(String memberId) {
         return new InventoryDao(db).listOwnership().stream().filter(seed -> seed.memberId().equals(memberId))
                 .map(SeedOwnership::flowerId).sorted().toList();
     }
+    /**
+     * ส่งผลจาก stored กลับให้ส่วนที่เรียกใช้
+     *
+     * @param memberId รหัสสมาชิก
+     * @return รายการข้อความ
+     */
     static List<String> stored(String memberId) {
         return new SeedDao(db).load(memberId).flowerIds();
     }
+    /**
+     * เรียก document.exists แล้วส่งผลกลับให้ผู้เรียก
+     *
+     * @return ข้อมูลที่จับคู่คีย์กับค่าตามชนิด {@code Map<String, Object>}
+     */
     static Map<String, Object> summaryDocument() throws Exception {
         DocumentSnapshot document = InventorySummary.reference(db).get().get(10, TimeUnit.SECONDS);
         return document.exists() ? document.getData() : Map.of();
     }
 
+    /** ทดสอบกรณี missingSummaryIsRebuiltFromRealSeedsAndMarkedComplete */
     @Test void missingSummaryIsRebuiltFromRealSeedsAndMarkedComplete() throws Exception {
         String member = member(); String a = flower(); String b = flower();
         new SeedDao(db).save(member, 0, List.of(a, b));
@@ -68,6 +96,7 @@ class InventorySummaryEmulatorTest {
         assertEquals(Boolean.TRUE, summaryDocument().get("complete"));
     }
 
+    /** ทดสอบกรณี eachSaveReplacesOnlyThatMembersEntry */
     @Test void eachSaveReplacesOnlyThatMembersEntry() throws Exception {
         String first = member(); String second = member(); String a = flower(); String b = flower();
         summarised(first); // ensure a complete summary exists
@@ -80,6 +109,7 @@ class InventorySummaryEmulatorTest {
         assertEquals(Boolean.TRUE, summaryDocument().get("complete"));
     }
 
+    /** ทดสอบกรณี markStaleMakesTheNextReadRebuild */
     @Test void markStaleMakesTheNextReadRebuild() throws Exception {
         String member = member(); String a = flower();
         summarised(member);
@@ -92,6 +122,7 @@ class InventorySummaryEmulatorTest {
         assertEquals(Boolean.TRUE, summaryDocument().get("complete"));
     }
 
+    /** ทดสอบกรณี rebuildRacingASaveNeverLeavesTheSummaryBehind */
     @Test void rebuildRacingASaveNeverLeavesTheSummaryBehind() throws Exception {
         for (int round = 0; round < 3; round++) {
             String member = member(); String a = flower(); String b = flower();

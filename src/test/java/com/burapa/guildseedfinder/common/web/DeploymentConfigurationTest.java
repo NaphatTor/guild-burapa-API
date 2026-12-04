@@ -10,6 +10,12 @@ import org.springframework.core.env.PropertySource;
 
 /** Resolve real profile files without creating Firebase clients or reading credentials. */
 class DeploymentConfigurationTest {
+    /**
+     * ส่งผลจาก profile กลับให้ส่วนที่เรียกใช้
+     *
+     * @param name ชื่อที่จะนำไปใช้
+     * @return ค่าชนิด MockEnvironment
+     */
     private MockEnvironment profile(String name) throws Exception {
         MockEnvironment environment = new MockEnvironment();
         YamlPropertySourceLoader loader = new YamlPropertySourceLoader();
@@ -18,6 +24,7 @@ class DeploymentConfigurationTest {
         return environment;
     }
 
+    /** ทดสอบกรณี liveRequiresExplicitCorsAndBindsThePublicInterface */
     @Test void liveRequiresExplicitCorsAndBindsThePublicInterface() throws Exception {
         MockEnvironment environment = profile("live");
         assertEquals("0.0.0.0", environment.getRequiredProperty("server.address"));
@@ -28,6 +35,7 @@ class DeploymentConfigurationTest {
         assertEquals("https://example.web.app", environment.getRequiredProperty("app.cors.allowed-origins"));
     }
 
+    /** ทดสอบกรณี liveUsesPlatformPortAheadOfTheFallbackServerPort */
     @Test void liveUsesPlatformPortAheadOfTheFallbackServerPort() throws Exception {
         MockEnvironment environment = profile("live");
         environment.setProperty("SERVER_PORT", "8084");
@@ -36,6 +44,7 @@ class DeploymentConfigurationTest {
         assertEquals("12345", environment.getRequiredProperty("server.port"));
     }
 
+    /** ทดสอบกรณี localKeepsLoopbackAndTheExistingEmulatorSettings */
     @Test void localKeepsLoopbackAndTheExistingEmulatorSettings() throws Exception {
         MockEnvironment environment = profile("local");
         assertEquals("127.0.0.1", environment.getRequiredProperty("server.address"));

@@ -17,7 +17,12 @@ public final class StrictJson {
     /** utility class ไม่ให้สร้าง instance */
     private StrictJson() {}
 
-    /** แปลงข้อความเป็น JSON ต้องมีค่าเดียว ไม่มี key ซ้ำ ไม่เช่นนั้นโยน IllegalArgumentException("DUPLICATE_JSON_KEY") */
+    /**
+     * แปลงข้อความเป็น JSON ต้องมีค่าเดียว ไม่มี key ซ้ำ ไม่เช่นนั้นโยน IllegalArgumentException("DUPLICATE_JSON_KEY")
+     *
+     * @param text ค่า text ชนิด String ที่เมธอดรับมา
+     * @return ค่าชนิด JsonElement
+     */
     public static JsonElement parse(String text) throws IOException {
         rejectDuplicateKeys(text);
         JsonReader reader = new JsonReader(new StringReader(text));
@@ -27,7 +32,11 @@ public final class StrictJson {
         return value;
     }
 
-    /** เดินผ่าน token ทั้งหมดและจำชื่อ key ของ object ที่เปิดอยู่ทุกชั้น */
+    /**
+     * เดินผ่าน token ทั้งหมดและจำชื่อ key ของ object ที่เปิดอยู่ทุกชั้น
+     *
+     * @param text ค่า text ชนิด String ที่เมธอดรับมา
+     */
     static void rejectDuplicateKeys(String text) throws IOException {
         JsonReader reader = new JsonReader(new StringReader(text));
         reader.setStrictness(Strictness.STRICT);

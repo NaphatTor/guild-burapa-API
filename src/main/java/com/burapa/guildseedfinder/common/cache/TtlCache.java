@@ -21,7 +21,12 @@ public final class TtlCache<T> {
     private CompletableFuture<T> inFlight;
     private long inFlightGeneration;
 
-    /** ttl เป็น 0 หรือติดลบ = ปิด cache (โหลดใหม่ทุกครั้ง) */
+    /**
+     * ttl เป็น 0 หรือติดลบ = ปิด cache (โหลดใหม่ทุกครั้ง)
+     *
+     * @param ttl ค่า ttl ชนิด Duration ที่เมธอดรับมา
+     * @param clock ตัวช่วย Clock ที่เมธอดนี้เรียกใช้
+     */
     public TtlCache(Duration ttl, Clock clock) {
         this.ttl = ttl == null ? Duration.ZERO : ttl;
         this.clock = clock;
@@ -30,6 +35,8 @@ public final class TtlCache<T> {
     /**
      * คืนค่าที่จำไว้ถ้ายังไม่หมดอายุ ไม่งั้นเรียก loader แล้วจำผลไว้
      * ถ้ามีหลายคำขอเข้ามาพร้อมกันตอนที่ยังไม่มีค่า จะโหลดแค่ครั้งเดียวแล้วแบ่งผลกัน (เช่นตอน server เพิ่งตื่น)
+     * @param loader ค่า loader ชนิด {@code Supplier<T>} ที่เมธอดรับมา
+     * @return ค่าชนิด T
      */
     public T get(Supplier<T> loader) {
         CompletableFuture<T> flight;
@@ -74,7 +81,12 @@ public final class TtlCache<T> {
         expiresAt = Instant.MIN;
     }
 
-    /** รอผลของการโหลดที่กำลังทำอยู่ ถ้าล้มเหลวจะโยน exception ตัวเดียวกับที่ผู้โหลดได้รับ */
+    /**
+     * รอผลของการโหลดที่กำลังทำอยู่ ถ้าล้มเหลวจะโยน exception ตัวเดียวกับที่ผู้โหลดได้รับ
+     *
+     * @param flight ค่า flight ชนิด {@code CompletableFuture<T>} ที่เมธอดรับมา
+     * @return ค่าชนิด T
+     */
     private static <T> T join(CompletableFuture<T> flight) {
         try {
             return flight.join();
@@ -85,5 +97,10 @@ public final class TtlCache<T> {
         }
     }
 
+    /**
+     * ตรวจว่าเปิดใช้แคชตามระยะเวลาที่ตั้งไว้หรือไม่
+     *
+     * @return ผลการตรวจสอบ (true หรือ false)
+     */
     private boolean enabled() { return !ttl.isZero() && !ttl.isNegative(); }
 }

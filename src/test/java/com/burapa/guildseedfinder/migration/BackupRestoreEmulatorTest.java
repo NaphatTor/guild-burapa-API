@@ -12,6 +12,13 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Synthetic fixtures only. No production restore command is exposed. */
 @EnabledIfEnvironmentVariable(named="RUN_BACKUP_RESTORE_EMULATOR_TEST", matches="true")
 class BackupRestoreEmulatorTest {
+    /**
+     * เรียก p.getAsBoolean แล้วส่งผลกลับให้ผู้เรียก
+     *
+     * @param value ค่า value ชนิด JsonElement ที่เมธอดรับมา
+     * @param db ตัวเชื่อมต่อฐานข้อมูล Firestore ที่ส่งเข้าเมธอด
+     * @return ค่าชนิด Object
+     */
     private static Object decode(JsonElement value, Firestore db) {
         if (value.isJsonNull()) return null;
         if (value.isJsonArray()) { ArrayList<Object> list = new ArrayList<>(); value.getAsJsonArray().forEach(v -> list.add(decode(v, db))); return list; }
@@ -33,6 +40,12 @@ class BackupRestoreEmulatorTest {
         HashMap<String,Object> map = new HashMap<String, Object>(); object.entrySet().forEach(e -> map.put(e.getKey(), decode(e.getValue(), db))); return map;
     }
 
+    /**
+     * จัดการงานใน restore
+     *
+     * @param db ข้อมูล db ชนิด Firestore
+     * @param backup ข้อมูล backup ชนิด {@code Map<String, JsonElement>}
+     */
     private static void restore(Firestore db, Map<String, JsonElement> backup) throws Exception {
         db.runTransaction(tx -> {
                 ArrayList<DocumentSnapshot> current = new ArrayList<DocumentSnapshot>();
@@ -49,6 +62,7 @@ class BackupRestoreEmulatorTest {
             }).get(10, TimeUnit.SECONDS);
     }
 
+    /** ทดสอบกรณี snapshotRestoreReadbackRerunAndConcurrentWriterProtection */
     @Test void snapshotRestoreReadbackRerunAndConcurrentWriterProtection() throws Exception {
         try (Firestore db = MigrationStore.connect(System.getenv("FIRESTORE_EMULATOR_HOST"))) {
             String id = "restore-fixture-" + UUID.randomUUID();

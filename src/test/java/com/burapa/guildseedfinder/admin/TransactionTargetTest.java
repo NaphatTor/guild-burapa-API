@@ -8,6 +8,7 @@ import com.burapa.guildseedfinder.admin.member.controller.AdminMemberController;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 class TransactionTargetTest {
+    /** ทดสอบกรณี rejectsMissingRemoteWrongPortsAndCredentialsBeforeConnecting */
     @Test void rejectsMissingRemoteWrongPortsAndCredentialsBeforeConnecting() {
         assertDoesNotThrow(() -> TransactionEmulatorTest.requireTarget("127.0.0.1:8083", "127.0.0.1:9098", null));
         for (String host : new String[]{null, "firestore.googleapis.com:443", "127.0.0.1:8080"})

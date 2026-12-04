@@ -15,16 +15,29 @@ import java.util.Map;
 public class MemberDao {
     private final Firestore firestore;
 
-    /** สร้าง DAO โดยรับ Firestore เข้ามาใช้ */
+    /**
+     * สร้าง DAO โดยรับ Firestore เข้ามาใช้
+     *
+     * @param firestore ตัวเชื่อมต่อฐานข้อมูล Firestore
+     */
     public MemberDao(Firestore firestore) { this.firestore = firestore; }
 
-    /** อ่านสมาชิกที่ active จาก Firestore (timeout 5 วินาที) ถ้าล้มเหลวจะโยน DataUnavailableException */
+    /**
+     * อ่านสมาชิกที่ active จาก Firestore (timeout 5 วินาที) ถ้าล้มเหลวจะโยน DataUnavailableException
+     *
+     * @return รายการข้อมูลสรุปของสมาชิก
+     */
     public List<MemberSummary> listActive() {
         return FirestoreCalls.await(firestore.collection("members").whereEqualTo("active", true).get(), 5)
                 .getDocuments().stream().map(MemberDao::map).toList();
     }
 
-    /** แปลงเอกสาร Firestore เป็น MemberSummary และตรวจความถูกต้องของข้อมูลแต่ละ field */
+    /**
+     * แปลงเอกสาร Firestore เป็น MemberSummary และตรวจความถูกต้องของข้อมูลแต่ละ field
+     *
+     * @param document เอกสารที่ใช้เป็นข้อมูลต้นทาง
+     * @return ข้อมูลสรุปของสมาชิก
+     */
     private static MemberSummary map(DocumentSnapshot document) {
         Map<String,Object> data = document.getData();
         if (data == null || !(data.get("gameName") instanceof String gameName)

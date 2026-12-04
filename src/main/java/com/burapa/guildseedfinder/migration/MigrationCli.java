@@ -12,9 +12,18 @@ import com.google.cloud.firestore.Firestore;
 /** Separate CLI entry point: never starts Spring or contacts production. */
 public final class MigrationCli {
     private static final Gson JSON = new GsonBuilder().setPrettyPrinting().serializeNulls().create();
-    /** จุดเริ่มต้นของ CLI รัน run แล้วจบโปรแกรมด้วย exit code ที่ได้ */
+    /**
+     * จุดเริ่มต้นของ CLI รัน run แล้วจบโปรแกรมด้วย exit code ที่ได้
+     *
+     * @param args อาร์กิวเมนต์ที่ส่งมาตอนเริ่มโปรแกรม
+     */
     public static void main(String[] args) { System.exit(run(args)); }
-    /** ตรวจ argument สร้างแผน (inspect/apply กับ Emulator ถ้าสั่ง) เขียนรายงาน คืน exit code */
+    /**
+     * ตรวจ argument สร้างแผน (inspect/apply กับ Emulator ถ้าสั่ง) เขียนรายงาน คืน exit code
+     *
+     * @param args อาร์กิวเมนต์ที่ส่งมาตอนเริ่มโปรแกรม
+     * @return จำนวนเต็ม
+     */
     static int run(String[] args) {
         try {
             ArrayList<Path> inputs = new ArrayList<Path>(); Path mappingsFile = null, report = null; boolean apply = false, emulator = false;
@@ -69,7 +78,12 @@ public final class MigrationCli {
             System.err.println("Migration failed (details withheld). Check the local Emulator and source format. A partial apply is additive; inspect and rerun. No production fallback."); return 3;
         }
     }
-    /** อ่านไฟล์เป็น JSON แบบ strict ต้องเป็น object เดียวและไม่เกิน 10,000,000 ไบต์ */
+    /**
+     * อ่านไฟล์เป็น JSON แบบ strict ต้องเป็น object เดียวและไม่เกิน 10,000,000 ไบต์
+     *
+     * @param path ค่า path ชนิด Path ที่เมธอดรับมา
+     * @return ค่าชนิด JsonObject
+     */
     private static JsonObject read(Path path) throws Exception {
         if (Files.size(path) > 10_000_000) throw new IllegalArgumentException("INPUT_TOO_LARGE");
         JsonElement value = StrictJson.parse(Files.readString(path));

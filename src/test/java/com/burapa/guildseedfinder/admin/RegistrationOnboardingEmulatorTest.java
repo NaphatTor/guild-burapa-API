@@ -53,6 +53,13 @@ class RegistrationOnboardingEmulatorTest {
         if (app != null) app.delete();
     }
 
+    /**
+     * เรียก JSON.fromJson แล้วส่งผลกลับให้ผู้เรียก
+     *
+     * @param action ค่า action ชนิด String ที่เมธอดรับมา
+     * @param body ค่า body ชนิด {@code Map<String, Object>} ที่เมธอดรับมา
+     * @return ค่าชนิด JsonObject
+     */
     static JsonObject authentication(String action, Map<String, Object> body) throws Exception {
         HttpRequest request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:9098/identitytoolkit.googleapis.com/v1/accounts:"
                 + action + "?key=demo-key")).timeout(Duration.ofSeconds(15))
@@ -64,12 +71,19 @@ class RegistrationOnboardingEmulatorTest {
         }
     }
 
+    /**
+     * เรียก authentication แล้วส่งผลกลับให้ผู้เรียก
+     *
+     * @param subject ค่า subject ชนิด String ที่เมธอดรับมา
+     * @return ค่าชนิด JsonObject
+     */
     static JsonObject google(String subject) throws Exception {
         String credential = JSON.toJson(Map.of("sub", subject, "email", subject + "@example.test", "email_verified", true));
         return authentication("signInWithIdp", Map.of("requestUri", "http://localhost", "returnSecureToken", true,
                 "postBody", "providerId=google.com&id_token=" + URLEncoder.encode(credential, StandardCharsets.UTF_8)));
     }
 
+    /** ทดสอบกรณี googleOnboardingRequiresPasswordThenAdminAndBothLoginMethodsKeepOneUid */
     @Test void googleOnboardingRequiresPasswordThenAdminAndBothLoginMethodsKeepOneUid() throws Exception {
         String subject = "onboard-" + UUID.randomUUID();
         String username = "member." + UUID.randomUUID().toString().substring(0, 8);

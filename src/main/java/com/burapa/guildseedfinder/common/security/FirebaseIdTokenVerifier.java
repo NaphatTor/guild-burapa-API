@@ -11,10 +11,19 @@ import com.google.firebase.auth.AuthErrorCode;
 public class FirebaseIdTokenVerifier implements IdTokenVerifier {
     private final FirebaseAuth firebaseAuth;
 
-    /** รับ FirebaseAuth ที่ใช้ตรวจ token */
+    /**
+     * รับ FirebaseAuth ที่ใช้ตรวจ token
+     *
+     * @param firebaseAuth ตัวเชื่อมต่อบริการ Firebase Authentication ที่ส่งเข้าเมธอด
+     */
     public FirebaseIdTokenVerifier(FirebaseAuth firebaseAuth) { this.firebaseAuth = firebaseAuth; }
 
-    /** ตรวจ ID token แล้วคืน uid ถ้า token ไม่ถูกต้องโยน BadCredentials เหตุอื่นโยน DataUnavailable */
+    /**
+     * ตรวจ ID token แล้วคืน uid ถ้า token ไม่ถูกต้องโยน BadCredentials เหตุอื่นโยน DataUnavailable
+     *
+     * @param token ค่า token ชนิด String ที่เมธอดรับมา
+     * @return ข้อความ
+     */
     @Override
     public String verifyUid(String token) {
         try {

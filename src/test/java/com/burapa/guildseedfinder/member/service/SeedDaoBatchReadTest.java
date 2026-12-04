@@ -31,6 +31,7 @@ class SeedDaoBatchReadTest {
     private final CollectionReference seeds = mock(CollectionReference.class);
     private final DocumentReference summaryRef = mock(DocumentReference.class);
 
+    /** สร้าง SeedDaoBatchReadTest และเตรียมค่าที่คลาสนี้ใช้ */
     @SuppressWarnings("unchecked")
     SeedDaoBatchReadTest() throws Exception {
         CollectionReference members = mock(CollectionReference.class);
@@ -56,6 +57,14 @@ class SeedDaoBatchReadTest {
         });
     }
 
+    /**
+     * ส่งผลจาก flower กลับให้ส่วนที่เรียกใช้
+     *
+     * @param id ค่า id ชนิด String ที่เมธอดรับมา
+     * @param exists ค่า exists ชนิด boolean ที่เมธอดรับมา
+     * @param active สถานะเปิดใช้งาน
+     * @return ข้อมูลเอกสารที่อ่านจาก Firestore
+     */
     private DocumentSnapshot flower(String id, boolean exists, Boolean active) {
         DocumentReference reference = mock(DocumentReference.class);
         when(flowers.document(id)).thenReturn(reference);
@@ -65,11 +74,17 @@ class SeedDaoBatchReadTest {
         return snapshot;
     }
 
+    /**
+     * จัดการงานใน batch
+     *
+     * @param snapshots ข้อมูล snapshots ชนิด DocumentSnapshot[]
+     */
     @SuppressWarnings("unchecked")
     private void batch(DocumentSnapshot... snapshots) throws Exception {
         when(transaction.getAll(any(DocumentReference[].class))).thenReturn(ApiFutures.immediateFuture(List.of(snapshots)));
     }
 
+    /** ทดสอบกรณี validatesEveryFlowerWithOneBatchedRead */
     @Test
     void validatesEveryFlowerWithOneBatchedRead() throws Exception {
         ArrayList<String> ids = new ArrayList<String>();
@@ -88,6 +103,7 @@ class SeedDaoBatchReadTest {
         verify(transaction).set(eq(summaryRef), any(Map.class), any(SetOptions.class));
     }
 
+    /** ทดสอบกรณี rejectsMissingOrInactiveFlowerBeforeAnyWrite */
     @Test
     void rejectsMissingOrInactiveFlowerBeforeAnyWrite() throws Exception {
         batch(flower("ok", true, true), flower("old", true, false));
@@ -99,6 +115,7 @@ class SeedDaoBatchReadTest {
         assertThrows(InvalidRequestException.class, () -> new SeedDao(firestore).save("m1", 4, List.of("gone")));
     }
 
+    /** ทดสอบกรณี keepsAFlowerSwitchedOffAfterItWasSavedButRejectsAddingOne */
     @Test
     void keepsAFlowerSwitchedOffAfterItWasSavedButRejectsAddingOne() throws Exception {
         QueryDocumentSnapshot kept = mock(QueryDocumentSnapshot.class);
@@ -118,6 +135,7 @@ class SeedDaoBatchReadTest {
         assertThrows(InvalidRequestException.class, () -> new SeedDao(firestore).save("m1", 4, List.of("old", "off")));
     }
 
+    /** ทดสอบกรณี emptyListNeedsNoFlowerReadAndStillBumpsOnlyWhenChanged */
     @Test
     void emptyListNeedsNoFlowerReadAndStillBumpsOnlyWhenChanged() throws Exception {
         SeedInventory result = new SeedDao(firestore).save("m1", 4, List.of());

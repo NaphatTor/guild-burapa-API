@@ -23,13 +23,18 @@ public class InventoryDao {
     private static final Logger LOG = LoggerFactory.getLogger(InventoryDao.class);
     private final Firestore firestore;
 
-    /** สร้าง DAO โดยรับ Firestore เข้ามาใช้ */
+    /**
+     * สร้าง DAO โดยรับ Firestore เข้ามาใช้
+     *
+     * @param firestore ตัวเชื่อมต่อฐานข้อมูล Firestore
+     */
     public InventoryDao(Firestore firestore) { this.firestore = firestore; }
 
     /**
      * คืนว่าใครมีดอกไม้อะไร จาก document สรุป (อ่าน 1 ครั้ง)
      * ถ้ายังไม่มีสรุปที่สมบูรณ์ จะสร้างใหม่จากคลังของสมาชิกทุกคนก่อน แล้วคืนผลนั้น
      * มีทั้งสมาชิกที่ active และไม่ active ผู้เรียกต้องกรองเอง
+     * @return รายการค่าชนิด SeedOwnership
      */
     public List<SeedOwnership> listOwnership() {
         Map<String, List<String>> members = readComplete().orElseGet(this::rebuild);
@@ -38,7 +43,11 @@ public class InventoryDao {
         return result;
     }
 
-    /** อ่านสรุป คืนค่าว่างถ้ายังไม่มี ยังไม่สมบูรณ์ หรือรูปแบบผิด */
+    /**
+     * อ่านสรุป คืนค่าว่างถ้ายังไม่มี ยังไม่สมบูรณ์ หรือรูปแบบผิด
+     *
+     * @return ข้อมูลที่จับคู่คีย์กับค่าตามชนิด {@code Map<String, List<String>>} ถ้าพบ หรือ Optional ว่าง
+     */
     Optional<Map<String, List<String>>> readComplete() {
         DocumentSnapshot document = FirestoreCalls.await(InventorySummary.reference(firestore).get(), 10);
         if (!document.exists() || !Boolean.TRUE.equals(document.getBoolean("complete"))) return Optional.empty();
@@ -50,6 +59,7 @@ public class InventoryDao {
     /**
      * สร้างสรุปใหม่จากคลังจริงของสมาชิกทุกคน (รวมคนที่ไม่ active เผื่อถูกเปิดใช้อีกครั้ง)
      * ทำใน transaction เดียว ถ้ามีคนบันทึกคลังระหว่างนั้น Firestore จะให้ฝั่งใดฝั่งหนึ่งลองใหม่ สรุปจึงไม่หลุดจากของจริง
+     * @return ข้อมูลที่จับคู่คีย์กับค่าตามชนิด {@code Map<String, List<String>>}
      */
     Map<String, List<String>> rebuild() {
         DocumentReference reference = InventorySummary.reference(firestore);
@@ -70,7 +80,12 @@ public class InventoryDao {
         }), 60);
     }
 
-    /** ตรวจรูปแบบ members: { memberId: [flowerId, ...] } */
+    /**
+     * ตรวจรูปแบบ members: { memberId: [flowerId, ...] }
+     *
+     * @param raw ค่า raw ชนิด Object ที่เมธอดรับมา
+     * @return ข้อมูลที่จับคู่คีย์กับค่าตามชนิด {@code Map<String, List<String>>} ถ้าพบ หรือ Optional ว่าง
+     */
     static Optional<Map<String, List<String>>> parse(Object raw) {
         if (!(raw instanceof Map<?, ?> map)) return Optional.empty();
         Map<String, List<String>> result = new TreeMap<>();

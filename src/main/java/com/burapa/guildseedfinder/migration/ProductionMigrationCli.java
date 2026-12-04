@@ -20,7 +20,11 @@ public final class ProductionMigrationCli {
     private static final Gson JSON = new GsonBuilder().setPrettyPrinting().serializeNulls().create();
     record Options(String project, String database, Path input, String sha256, Path report, Path backup, boolean apply) {}
 
-    /** จุดเริ่มต้นของ CLI production ถ้าพังพิมพ์ข้อความทั่วไป ไม่เปิดเผยรายละเอียด แล้วจบด้วย exit code 2 */
+    /**
+     * จุดเริ่มต้นของ CLI production ถ้าพังพิมพ์ข้อความทั่วไป ไม่เปิดเผยรายละเอียด แล้วจบด้วย exit code 2
+     *
+     * @param args อาร์กิวเมนต์ที่ส่งมาตอนเริ่มโปรแกรม
+     */
     public static void main(String[] args) {
         try {
             execute(parse(args, System.getenv()));
@@ -31,7 +35,13 @@ public final class ProductionMigrationCli {
         }
     }
 
-    /** ตรวจ argument กับ environment (ต้องระบุโปรเจกต์ ไฟล์ input hash ตรงกัน ห้ามมี Emulator) คืน Options */
+    /**
+     * ตรวจ argument กับ environment (ต้องระบุโปรเจกต์ ไฟล์ input hash ตรงกัน ห้ามมี Emulator) คืน Options
+     *
+     * @param args อาร์กิวเมนต์ที่ส่งมาตอนเริ่มโปรแกรม
+     * @param env ค่า env ชนิด {@code Map<String, String>} ที่เมธอดรับมา
+     * @return ค่าชนิด Options
+     */
     static Options parse(String[] args, Map<String, String> env) throws Exception {
         HashMap<String,String> values = new HashMap<String, String>(); boolean apply = false;
         for (int i = 0; i < args.length; i++) {
@@ -55,7 +65,12 @@ public final class ProductionMigrationCli {
         return new Options(MigrationStore.PROJECT, "(default)", input, hash, report, backup, apply);
     }
 
-    /** ตรวจว่า path ผลลัพธ์เป็นไฟล์ใหม่ใน migration-private และอยู่นอก Git checkout */
+    /**
+     * ตรวจว่า path ผลลัพธ์เป็นไฟล์ใหม่ใน migration-private และอยู่นอก Git checkout
+     *
+     * @param path ค่า path ชนิด Path ที่เมธอดรับมา
+     * @return ค่าชนิด Path
+     */
     static Path privateOutput(Path path) throws Exception {
         path = path.toAbsolutePath().normalize();
         if (Files.exists(path)) throw new IllegalArgumentException("NEW_OUTPUT_REQUIRED");
@@ -71,7 +86,12 @@ public final class ProductionMigrationCli {
         return path;
     }
 
-    /** อ่านไฟล์ starter เป็นแผน ต้องไม่มี error/warning/ซ้ำ และมี 13 สมาชิก 65 ดอกไม้ 79 seed พอดี */
+    /**
+     * อ่านไฟล์ starter เป็นแผน ต้องไม่มี error/warning/ซ้ำ และมี 13 สมาชิก 65 ดอกไม้ 79 seed พอดี
+     *
+     * @param options ค่า options ชนิด Options ที่เมธอดรับมา
+     * @return ค่าชนิด MigrationPlan
+     */
     static MigrationPlan readStarter(Options options) throws Exception {
         // Hash the exact bytes that are parsed, so a file swapped after the first check in parse() cannot slip through.
         byte[] bytes = Files.readAllBytes(options.input());
@@ -87,7 +107,11 @@ public final class ProductionMigrationCli {
         return plan;
     }
 
-    /** รัน production: ตรวจแผนกับ Firestore เขียนรายงาน ถ้า --apply จะสำรองข้อมูลก่อนแล้วเขียนแผน */
+    /**
+     * รัน production: ตรวจแผนกับ Firestore เขียนรายงาน ถ้า --apply จะสำรองข้อมูลก่อนแล้วเขียนแผน
+     *
+     * @param options ค่า options ชนิด Options ที่เมธอดรับมา
+     */
     private static void execute(Options options) throws Exception {
         MigrationPlan plan = readStarter(options);
         // ADC is loaded by Google's SDK only. No credential parsing, serialization or printing here.
@@ -134,12 +158,22 @@ public final class ProductionMigrationCli {
         }
     }
 
-    /** เขียน JSON ลงไฟล์ใหม่ (สร้างโฟลเดอร์ให้ ถ้ามีไฟล์อยู่แล้วจะล้มเหลว) */
+    /**
+     * เขียน JSON ลงไฟล์ใหม่ (สร้างโฟลเดอร์ให้ ถ้ามีไฟล์อยู่แล้วจะล้มเหลว)
+     *
+     * @param path ค่า path ชนิด Path ที่เมธอดรับมา
+     * @param value ค่า value ชนิด JsonElement ที่เมธอดรับมา
+     */
     private static void writeNew(Path path, JsonElement value) throws Exception {
         Files.createDirectories(path.getParent());
         Files.writeString(path, JSON.toJson(value), StandardOpenOption.CREATE_NEW);
     }
-    /** สำรองเอกสารของ collection รวม subcollection ลง array (เกิน 5000 รายการโยน error) */
+    /**
+     * สำรองเอกสารของ collection รวม subcollection ลง array (เกิน 5000 รายการโยน error)
+     *
+     * @param collection ค่า collection ชนิด CollectionReference ที่เมธอดรับมา
+     * @param result ค่า result ชนิด JsonArray ที่เมธอดรับมา
+     */
     private static void snapshotCollection(CollectionReference collection, JsonArray result) throws Exception {
         for (DocumentReference reference : collection.listDocuments()) {
             if (result.size() >= 5000) throw new IllegalStateException("BACKUP_REVIEW_SIZE_LIMIT");
@@ -151,7 +185,12 @@ public final class ProductionMigrationCli {
             for (CollectionReference child : reference.listCollections()) snapshotCollection(child, result);
         }
     }
-    /** แปลงค่าจาก Firestore เป็น JSON สำหรับสำรอง รองรับ Timestamp, reference, GeoPoint, Blob */
+    /**
+     * แปลงค่าจาก Firestore เป็น JSON สำหรับสำรอง รองรับ Timestamp, reference, GeoPoint, Blob
+     *
+     * @param value ค่า value ชนิด Object ที่เมธอดรับมา
+     * @return ค่าชนิด JsonElement
+     */
     static JsonElement backupValue(Object value) {
         if (value == null) return JsonNull.INSTANCE;
         if (value instanceof String text) return new JsonPrimitive(text);

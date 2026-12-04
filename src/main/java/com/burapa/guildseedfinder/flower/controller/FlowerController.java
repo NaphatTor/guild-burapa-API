@@ -23,16 +23,31 @@ import java.util.List;
 public class FlowerController {
     private final FlowerService flowers;
 
-    /** สร้าง controller โดยรับ FlowerService เข้ามาใช้ */
+    /**
+     * สร้าง controller โดยรับ FlowerService เข้ามาใช้
+     *
+     * @param flowers ตัวช่วย FlowerService ที่เมธอดนี้เรียกใช้
+     */
     public FlowerController(FlowerService flowers) { this.flowers = flowers; }
 
-    /** ดึงรายการดอกไม้ที่ active ทั้งหมด หรือรวมที่ปิดใช้งานด้วยเมื่อส่ง includeInactive=true */
+    /**
+     * ดึงรายการดอกไม้ที่ active ทั้งหมด หรือรวมที่ปิดใช้งานด้วยเมื่อส่ง includeInactive=true
+     *
+     * @param includeInactive ส่ง true เพื่อรวมดอกไม้ที่ปิดใช้งานด้วย ค่าเริ่มต้นเป็น false
+     * @return รายการข้อมูลสรุปดอกไม้
+     */
     @GetMapping
     public List<FlowerSummary> list(@RequestParam(name = "includeInactive", defaultValue = "false") boolean includeInactive) {
         return includeInactive ? flowers.listAll() : flowers.listActive();
     }
 
-    /** สร้างดอกไม้ใหม่ ถ้าชื่อซ้ำและเป็น ADMIN จะเปิดใช้ดอกไม้ที่ถูกปิดไว้อีกครั้ง */
+    /**
+     * สร้างดอกไม้ใหม่ ถ้าชื่อซ้ำและเป็น ADMIN จะเปิดใช้ดอกไม้ที่ถูกปิดไว้อีกครั้ง
+     *
+     * @param request ข้อมูลชื่อดอกไม้ (name) ที่ส่งมา
+     * @param principal ตัวแทนบัญชีผู้ใช้ที่ผ่านการยืนยันตัวตน
+     * @return HTTP 201 พร้อมข้อมูลดอกไม้ที่สร้าง หรือ HTTP 200 เมื่อแอดมินเปิดใช้งานดอกไม้เดิม
+     */
     @PostMapping
     public ResponseEntity<FlowerSummary> create(@RequestBody CreateFlowerRequest request, Principal principal) {
         try {
@@ -46,7 +61,12 @@ public class FlowerController {
         }
     }
 
-    /** เช็คว่าผู้ใช้มี role ADMIN หรือไม่ */
+    /**
+     * เช็คว่าผู้ใช้มี role ADMIN หรือไม่
+     *
+     * @param principal ตัวแทนบัญชีผู้ใช้ที่ผ่านการยืนยันตัวตน
+     * @return ผลการตรวจสอบ (true หรือ false)
+     */
     private static boolean isAdmin(Principal principal) {
         return principal instanceof Authentication authentication
                 && authentication.getAuthorities().stream().anyMatch(grant -> "ROLE_ADMIN".equals(grant.getAuthority()));

@@ -12,11 +12,21 @@ import java.util.stream.IntStream;
 
 class ProductionMigrationCliTest {
     @TempDir Path temporary;
+    /**
+     * ส่งผลจาก input กลับให้ส่วนที่เรียกใช้
+     *
+     * @return ค่าชนิด Path
+     */
     private Path input() throws Exception {
         Path path = temporary.resolve("fixture.json");
         if (!Files.exists(path)) Files.writeString(path, new Gson().toJson(starter()));
         return path;
     }
+    /**
+     * ส่งผลจาก starter กลับให้ส่วนที่เรียกใช้
+     *
+     * @return ค่าชนิด JsonObject
+     */
     private JsonObject starter() {
         JsonObject root = MigrationPlanTest.document("Fixture 0", List.of("Flower 0"));
         JsonArray members = new JsonArray(); JsonArray seeds = new JsonArray(); JsonArray flowers = new JsonArray();
@@ -29,12 +39,19 @@ class ProductionMigrationCliTest {
         }
         root.add("members", members); root.add("flowers", flowers); root.add("memberSeeds", seeds); return root;
     }
+    /**
+     * เรียก args.toArray แล้วส่งผลกลับให้ผู้เรียก
+     *
+     * @param extra ค่า extra ชนิด String[] ที่เมธอดรับมา
+     * @return ค่าชนิด String[]
+     */
     private String[] arguments(String... extra) throws Exception {
         ArrayList<String> args = new ArrayList<>(List.of("--project", "burapa-ed6dd", "--database", "(default)", "--input", input().toString(),
             "--sha256", HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(input()))),
             "--report", temporary.resolve("migration-private/report.json").toString()));
         args.addAll(List.of(extra)); return args.toArray(String[]::new);
     }
+    /** ทดสอบกรณี defaultsToDryRunAndAcceptsOnlyConfirmedStarterWithoutLoadingCredentials */
     @Test void defaultsToDryRunAndAcceptsOnlyConfirmedStarterWithoutLoadingCredentials() throws Exception {
         ProductionMigrationCli.Options options = ProductionMigrationCli.parse(arguments(), Map.of());
         assertFalse(options.apply()); assertNull(options.backup());
@@ -43,6 +60,7 @@ class ProductionMigrationCliTest {
         assertEquals(MigrationPlan.stableMemberId("Fixture 0"), plan.members.get("Fixture 0").memberId());
         assertFalse(Files.exists(options.report()));
     }
+    /** ทดสอบกรณี missingWrongOrAmbiguousTargetsFailBeforeAnySdkUse */
     @Test void missingWrongOrAmbiguousTargetsFailBeforeAnySdkUse() throws Exception {
         for (String[] pair : new String[][]{{"--project", "other-project"}, {"--database", "other-database"}}) {
             String[] args = arguments();
@@ -52,11 +70,13 @@ class ProductionMigrationCliTest {
         assertThrows(Exception.class, () -> ProductionMigrationCli.parse(new String[]{"--apply"}, Map.of()));
         assertThrows(Exception.class, () -> ProductionMigrationCli.parse(arguments("--project", "burapa-ed6dd"), Map.of()));
     }
+    /** ทดสอบกรณี anyEmulatorVariableBlocksLiveTargetWhileOriginalEmulatorGuardRemainsStrict */
     @Test void anyEmulatorVariableBlocksLiveTargetWhileOriginalEmulatorGuardRemainsStrict() throws Exception {
         for (String key : List.of("FIRESTORE_EMULATOR_HOST", "FIREBASE_AUTH_EMULATOR_HOST"))
             assertThrows(Exception.class, () -> ProductionMigrationCli.parse(arguments(), Map.of(key, "127.0.0.1:8083")));
         assertThrows(IllegalArgumentException.class, () -> MigrationStore.connect("firestore.googleapis.com:443"));
     }
+    /** ทดสอบกรณี changedInputFailsPinnedHashAndApplyRequiresSeparateNewBackup */
     @Test void changedInputFailsPinnedHashAndApplyRequiresSeparateNewBackup() throws Exception {
         String[] pinned = arguments(); Files.writeString(input(), "{}");
         assertThrows(Exception.class, () -> ProductionMigrationCli.parse(pinned, Map.of()));
@@ -64,6 +84,7 @@ class ProductionMigrationCliTest {
         assertThrows(Exception.class, () -> ProductionMigrationCli.parse(arguments("--apply", "--backup",
             temporary.resolve("migration-private/report.json").toString()), Map.of()));
     }
+    /** ทดสอบกรณี reportsAndBackupsCannotOverwriteExistingFilesOrEnterGit */
     @Test void reportsAndBackupsCannotOverwriteExistingFilesOrEnterGit() throws Exception {
         Path git = temporary.resolve("checkout"); Files.createDirectories(git.resolve(".git"));
         assertThrows(Exception.class, () -> ProductionMigrationCli.privateOutput(git.resolve("migration-private/report.json")));
@@ -72,6 +93,7 @@ class ProductionMigrationCliTest {
         assertEquals("keep", Files.readString(existing));
         assertThrows(Exception.class, () -> ProductionMigrationCli.privateOutput(temporary.resolve("public-report.json")));
     }
+    /** ทดสอบกรณี malformedOrDifferentStarterSetsFailEvenWhenHashMatches */
     @Test void malformedOrDifferentStarterSetsFailEvenWhenHashMatches() throws Exception {
         Files.writeString(input(), "{}");
         ProductionMigrationCli.Options options = ProductionMigrationCli.parse(arguments(), Map.of());
@@ -80,6 +102,7 @@ class ProductionMigrationCliTest {
         ProductionMigrationCli.Options duplicateOptions = ProductionMigrationCli.parse(arguments(), Map.of());
         assertThrows(Exception.class, () -> ProductionMigrationCli.readStarter(duplicateOptions));
     }
+    /** ทดสอบกรณี backupKeepsNanosecondsAndNullsWithoutReflectingOverSdkObjects */
     @Test void backupKeepsNanosecondsAndNullsWithoutReflectingOverSdkObjects() {
         JsonObject value = ProductionMigrationCli.backupValue(new HashMap<>() {{ put("time", Timestamp.ofTimeSecondsAndNanos(123, 456)); put("nickname", null); }}).getAsJsonObject();
         assertEquals(123, value.getAsJsonObject("time").get("seconds").getAsLong());

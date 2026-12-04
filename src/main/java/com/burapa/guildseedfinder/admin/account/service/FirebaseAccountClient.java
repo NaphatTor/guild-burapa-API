@@ -16,10 +16,19 @@ import org.springframework.stereotype.Component;
 public class FirebaseAccountClient {
     private final FirebaseAuth auth;
 
-    /** รับ FirebaseAuth ที่ใช้จัดการผู้ใช้ */
+    /**
+     * รับ FirebaseAuth ที่ใช้จัดการผู้ใช้
+     *
+     * @param auth ข้อมูลยืนยันตัวตนที่ Spring เตรียมให้
+     */
     public FirebaseAccountClient(FirebaseAuth auth) { this.auth = auth; }
 
-    /** สร้างผู้ใช้ใน Firebase Auth แบบ disabled ถ้ามีอยู่แล้วต้องมีอีเมลตรงกัน */
+    /**
+     * สร้างผู้ใช้ใน Firebase Auth แบบ disabled ถ้ามีอยู่แล้วต้องมีอีเมลตรงกัน
+     *
+     * @param pending ข้อมูลบัญชีที่กำลังสร้าง ที่ส่งเข้าเมธอด
+     * @param password ค่า password ชนิด String ที่เมธอดรับมา
+     */
     public void ensureUser(PendingAccount pending, String password) {
         try {
             try {
@@ -48,13 +57,22 @@ public class FirebaseAccountClient {
         }
     }
 
-    /** เปิดใช้งานผู้ใช้ใน Firebase Auth (disabled=false) */
+    /**
+     * เปิดใช้งานผู้ใช้ใน Firebase Auth (disabled=false)
+     *
+     * @param uid รหัสบัญชีผู้ใช้ใน Firebase
+     */
     public void enable(String uid) {
         try { auth.updateUser(new UserRecord.UpdateRequest(uid).setDisabled(false)); }
         catch (FirebaseAuthException exception) { throw mapped(exception); }
     }
 
-    /** ตั้งรหัสผ่านใหม่ แล้วเพิกถอน refresh token ของผู้ใช้ */
+    /**
+     * ตั้งรหัสผ่านใหม่ แล้วเพิกถอน refresh token ของผู้ใช้
+     *
+     * @param uid รหัสบัญชีผู้ใช้ใน Firebase
+     * @param password ค่า password ชนิด String ที่เมธอดรับมา
+     */
     public void resetPassword(String uid, String password) {
         try {
             auth.updateUser(new UserRecord.UpdateRequest(uid).setPassword(password));
@@ -66,12 +84,22 @@ public class FirebaseAccountClient {
         catch (IllegalArgumentException exception) { throw new InvalidRequestException(); }
     }
 
-    /** ตรวจว่าอีเมลของผู้ใช้ใน Firebase ตรงกับบัญชีที่รอสร้าง ถ้าไม่ตรงโยน Conflict */
+    /**
+     * ตรวจว่าอีเมลของผู้ใช้ใน Firebase ตรงกับบัญชีที่รอสร้าง ถ้าไม่ตรงโยน Conflict
+     *
+     * @param user ค่า user ชนิด UserRecord ที่เมธอดรับมา
+     * @param pending ข้อมูลบัญชีที่กำลังสร้าง ที่ส่งเข้าเมธอด
+     */
     private static void requireMatchingEmail(UserRecord user, PendingAccount pending) {
         if (!pending.internalEmail().equals(user.getEmail())) throw new ConflictException();
     }
 
-    /** แปลง FirebaseAuthException เป็น exception ของระบบโดยไม่เปิดเผยรายละเอียดจาก SDK */
+    /**
+     * แปลง FirebaseAuthException เป็น exception ของระบบโดยไม่เปิดเผยรายละเอียดจาก SDK
+     *
+     * @param exception ข้อผิดพลาดที่ต้องจัดการ
+     * @return ค่าชนิด RuntimeException
+     */
     private static RuntimeException mapped(FirebaseAuthException exception) {
         if (exception.getErrorCode() == ErrorCode.INVALID_ARGUMENT) return new InvalidRequestException();
         if (exception.getAuthErrorCode() == AuthErrorCode.EMAIL_ALREADY_EXISTS

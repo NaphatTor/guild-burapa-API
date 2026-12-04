@@ -11,12 +11,23 @@ final class ScoreHistory {
     /** ซ่อน constructor เพราะเป็นคลาส utility */
     private ScoreHistory() {}
 
-    /** ค่าที่จะเขียน: kind null = ล้างกลับเป็นยังไม่บันทึก */
+    /**
+     * ค่าที่จะเขียน: kind null = ล้างกลับเป็นยังไม่บันทึก
+     *
+     * @param write ค่า write ชนิด PerformanceRequests.ScoreWrite ที่เมธอดรับมา
+     * @return ค่าชนิด ScoreValue
+     */
     static ScoreValue after(PerformanceRequests.ScoreWrite write) {
         return write.kind() == null ? null : new ScoreValue(write.kind(), write.kind() == ScoreKind.SCORE ? write.score() : null);
     }
 
-    /** ชนิดการเปลี่ยนแปลง หรือ null เมื่อค่าเหมือนเดิม (บันทึกค่าซ้ำ/ล้างรายการที่ยังไม่ได้บันทึก) ซึ่งไม่ต้องเขียนอะไรเลย */
+    /**
+     * ชนิดการเปลี่ยนแปลง หรือ null เมื่อค่าเหมือนเดิม (บันทึกค่าซ้ำ/ล้างรายการที่ยังไม่ได้บันทึก) ซึ่งไม่ต้องเขียนอะไรเลย
+     *
+     * @param before ค่า before ชนิด ScoreValue ที่เมธอดรับมา
+     * @param after ค่า after ชนิด ScoreValue ที่เมธอดรับมา
+     * @return ค่าชนิด ScoreChangeAction
+     */
     static ScoreChangeAction action(ScoreValue before, ScoreValue after) {
         if (Objects.equals(before, after)) return null;
         if (before == null) return ScoreChangeAction.RECORD;

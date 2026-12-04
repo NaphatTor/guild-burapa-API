@@ -41,10 +41,19 @@ public final class PerformanceImportCli {
     /** ซ่อน constructor เพราะเป็นคลาส CLI ไม่ให้สร้าง instance */
     private PerformanceImportCli() {}
 
-    /** จุดเริ่มต้นของ CLI รัน run แล้วจบโปรแกรมด้วย exit code ที่ได้ */
+    /**
+     * เริ่มเครื่องมือนำเข้าข้อมูลผลงานจากคำสั่งที่ผู้ใช้ป้อน
+     *
+     * @param args อาร์กิวเมนต์ที่ส่งมาตอนเริ่มโปรแกรม
+     */
     public static void main(String[] args) { System.exit(run(args)); }
 
-    /** อ่าน argument สร้างแผน import พิมพ์สรุปและเขียนรายงาน คืน exit code (0 ปกติ 2 มี error 3 พัง) */
+    /**
+     * อ่าน argument สร้างแผน import พิมพ์สรุปและเขียนรายงาน คืน exit code (0 ปกติ 2 มี error 3 พัง)
+     *
+     * @param args อาร์กิวเมนต์ที่ส่งมาตอนเริ่มโปรแกรม
+     * @return จำนวนเต็ม
+     */
     static int run(String[] args) {
         try {
             Path master = null, donations = null, mappingFile = null, report = null, payload = null;
@@ -105,6 +114,8 @@ public final class PerformanceImportCli {
      * Offline hand-over file for the add-only sender ({@code scripts/performance-production-import.mjs}). It holds exactly
      * what the plan would write: only members present in the mapping, so departed members never appear. Nothing here is
      * sent anywhere by this CLI.
+     * @param plan ค่า plan ชนิด PerformanceImportPlan ที่เมธอดรับมา
+     * @param target ค่า target ชนิด Path ที่เมธอดรับมา
      */
     static void writePayload(PerformanceImportPlan plan, Path target) throws Exception {
         ArrayList<Map<String,Object>> rounds = new ArrayList<Map<String, Object>>();
@@ -130,7 +141,13 @@ public final class PerformanceImportCli {
         Files.writeString(target, JSON.toJson(body), StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW);
     }
 
-    /** อ่านอย่างเดียว เทียบแผนกับ Emulator นับรอบที่ต้องสร้างและตรวจว่าสมาชิกยัง active */
+    /**
+     * อ่านอย่างเดียว เทียบแผนกับ Emulator นับรอบที่ต้องสร้างและตรวจว่าสมาชิกยัง active
+     *
+     * @param plan ค่า plan ชนิด PerformanceImportPlan ที่เมธอดรับมา
+     * @param dao ตัวช่วย PerformanceDao ที่เมธอดนี้เรียกใช้
+     * @return ข้อมูลที่จับคู่คีย์กับค่าตามชนิด {@code Map<String, Object>}
+     */
     static Map<String, Object> inspect(PerformanceImportPlan plan, PerformanceDao dao) {
         int roundsToCreate = 0, roundsExisting = 0;
         for (CompetitionRound round : plan.rounds.values()) {
@@ -153,7 +170,13 @@ public final class PerformanceImportCli {
         return result;
     }
 
-    /** เขียนแผนลง Emulator: สร้างรอบที่ยังไม่มี บันทึกคะแนนเป็นชุด และ import ยอดบริจาคเก่าไปใหม่ */
+    /**
+     * เขียนแผนลง Emulator: สร้างรอบที่ยังไม่มี บันทึกคะแนนเป็นชุด และ import ยอดบริจาคเก่าไปใหม่
+     *
+     * @param plan ค่า plan ชนิด PerformanceImportPlan ที่เมธอดรับมา
+     * @param dao ตัวช่วย PerformanceDao ที่เมธอดนี้เรียกใช้
+     * @return ข้อมูลที่จับคู่คีย์กับค่าตามชนิด {@code Map<String, Object>}
+     */
     static Map<String, Object> apply(PerformanceImportPlan plan, PerformanceDao dao) {
         int created = 0, scoreWrites = 0, snapshots = 0;
         for (CompetitionRound round : plan.rounds.values()) if (dao.round(round.roundNo()) == null) { dao.createRound(round, ACTOR); created++; }
@@ -176,7 +199,12 @@ public final class PerformanceImportCli {
         return result;
     }
 
-    /** แปลง JSON ไฟล์ mapping เป็น Mapping (members กับ donationColumns) ผิดรูปแบบโยน INVALID_MAPPING */
+    /**
+     * แปลง JSON ไฟล์ mapping เป็น Mapping (members กับ donationColumns) ผิดรูปแบบโยน INVALID_MAPPING
+     *
+     * @param object ค่า object ชนิด JsonObject ที่เมธอดรับมา
+     * @return ค่าชนิด PerformanceImportPlan.Mapping
+     */
     static PerformanceImportPlan.Mapping mapping(JsonObject object) {
         if (!Set.of("members", "donationColumns").containsAll(object.keySet()) || !object.has("members")
                 || !object.get("members").isJsonObject()) throw new IllegalArgumentException("INVALID_MAPPING");
@@ -200,7 +228,12 @@ public final class PerformanceImportCli {
         return new PerformanceImportPlan.Mapping(members, columns);
     }
 
-    /** คืน path รายงานที่ต้องเป็นไฟล์ใหม่ภายใต้โฟลเดอร์ migration-private ไม่เช่นนั้นโยน error */
+    /**
+     * คืน path รายงานที่ต้องเป็นไฟล์ใหม่ภายใต้โฟลเดอร์ migration-private ไม่เช่นนั้นโยน error
+     *
+     * @param report ค่า report ชนิด Path ที่เมธอดรับมา
+     * @return ค่าชนิด Path
+     */
     private static Path privateReport(Path report) {
         Path target = (report == null ? Path.of("migration-private", "performance-report-" + System.currentTimeMillis() + ".json") : report)
                 .toAbsolutePath().normalize();
@@ -210,13 +243,23 @@ public final class PerformanceImportCli {
         return target;
     }
 
-    /** อ่านไฟล์เป็นข้อความ UTF-8 ถ้าใหญ่เกิน 5,000,000 ไบต์โยน INPUT_TOO_LARGE */
+    /**
+     * อ่านไฟล์เป็นข้อความ UTF-8 ถ้าใหญ่เกิน 5,000,000 ไบต์โยน INPUT_TOO_LARGE
+     *
+     * @param path ค่า path ชนิด Path ที่เมธอดรับมา
+     * @return ข้อความ
+     */
     private static String read(Path path) throws Exception {
         if (Files.size(path) > 5_000_000) throw new IllegalArgumentException("INPUT_TOO_LARGE");
         return Files.readString(path, StandardCharsets.UTF_8);
     }
 
-    /** อ่านไฟล์เป็น JSON แบบ strict ต้องเป็น object เดียว ไม่เช่นนั้นโยน EXPECTED_OBJECT */
+    /**
+     * อ่านไฟล์เป็น JSON แบบ strict ต้องเป็น object เดียว ไม่เช่นนั้นโยน EXPECTED_OBJECT
+     *
+     * @param path ค่า path ชนิด Path ที่เมธอดรับมา
+     * @return ค่าชนิด JsonObject
+     */
     private static JsonObject readJson(Path path) throws Exception {
         JsonElement value = StrictJson.parse(read(path));
         if (!value.isJsonObject()) throw new IllegalArgumentException("EXPECTED_OBJECT");

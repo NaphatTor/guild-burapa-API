@@ -25,14 +25,25 @@ import java.util.List;
 
 @Configuration(proxyBeanMethods = false)
 public class SecurityConfiguration {
-    /** AuthenticationManager ที่ปฏิเสธทุกคำขอ เพื่อไม่ให้ Boot สร้างบัญชีเริ่มต้น */
+    /**
+     * AuthenticationManager ที่ปฏิเสธทุกคำขอ เพื่อไม่ให้ Boot สร้างบัญชีเริ่มต้น
+     *
+     * @return ค่าชนิด AuthenticationManager
+     */
     @Bean
     AuthenticationManager authenticationManager() {
         // Prevent Boot from creating an unused default username/password account.
         return authentication -> { throw new BadCredentialsException("Only Firebase Bearer authentication is supported."); };
     }
 
-    /** กำหนด security: stateless, สิทธิ์ตามเส้นทาง, ข้อความ 401/403 และใส่ filter ตรวจ Bearer token */
+    /**
+     * กำหนด security: stateless, สิทธิ์ตามเส้นทาง, ข้อความ 401/403 และใส่ filter ตรวจ Bearer token
+     *
+     * @param http ตัวช่วย HttpSecurity ที่เมธอดนี้เรียกใช้
+     * @param filter ค่า filter ชนิด FirebaseBearerTokenFilter ที่เมธอดรับมา
+     * @param errors ค่า errors ชนิด ApiErrorWriter ที่เมธอดรับมา
+     * @return ชุดตัวกรองและกฎความปลอดภัยของ Spring
+     */
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, FirebaseBearerTokenFilter filter, ApiErrorWriter errors) throws Exception {
         return http.cors(Customizer.withDefaults())
@@ -62,7 +73,12 @@ public class SecurityConfiguration {
                 .addFilterBefore(filter, UsernamePasswordAuthenticationFilter.class).build();
     }
 
-    /** ปิดการลงทะเบียน filter ซ้ำใน servlet เพื่อให้รันครั้งเดียวใน SecurityFilterChain */
+    /**
+     * ปิดการลงทะเบียน filter ซ้ำใน servlet เพื่อให้รันครั้งเดียวใน SecurityFilterChain
+     *
+     * @param filter ค่า filter ชนิด FirebaseBearerTokenFilter ที่เมธอดรับมา
+     * @return ค่าชนิด {@code FilterRegistrationBean<FirebaseBearerTokenFilter>}
+     */
     @Bean
     FilterRegistrationBean<FirebaseBearerTokenFilter> disableServletFilterRegistration(FirebaseBearerTokenFilter filter) {
         FilterRegistrationBean<FirebaseBearerTokenFilter> registration = new FilterRegistrationBean<>(filter);
@@ -70,7 +86,12 @@ public class SecurityConfiguration {
         return registration;
     }
 
-    /** ตั้งค่า CORS ตาม origin ที่กำหนดชัดเจน ห้ามใช้ wildcard */
+    /**
+     * ตั้งค่า CORS ตาม origin ที่กำหนดชัดเจน ห้ามใช้ wildcard
+     *
+     * @param origins ค่า origins ชนิด String ที่เมธอดรับมา
+     * @return ค่าชนิด UrlBasedCorsConfigurationSource
+     */
     @Bean
     UrlBasedCorsConfigurationSource corsConfigurationSource(@Value("${app.cors.allowed-origins}") String origins) {
         CorsConfiguration configuration = new CorsConfiguration();

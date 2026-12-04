@@ -8,7 +8,11 @@ public final class AdminAccess {
     /** ป้องกันการสร้าง instance เพราะเป็น utility class */
     private AdminAccess() {}
 
-    /** ตรวจว่าผู้ใช้เป็น ADMIN ที่ยัง active ถ้าไม่ใช่โยน AccessDeniedException */
+    /**
+     * ตรวจว่าผู้ใช้เป็น ADMIN ที่ยัง active ถ้าไม่ใช่โยน AccessDeniedException
+     *
+     * @param actor โปรไฟล์ของผู้ใช้ที่สั่งทำรายการ
+     */
     public static void require(UserProfile actor) {
         if (actor == null || !actor.active() || actor.role() != UserRole.ADMIN)
             throw new AccessDeniedException("Administrator access is required.");

@@ -47,6 +47,7 @@ class AdminApiTest {
     @Autowired FirebaseAccountClient firebase;
     private static final String ACCOUNT = "{\"username\":\"member1\",\"temporaryPassword\":\"test123\",\"role\":\"MEMBER\",\"memberId\":\"member-1\"}";
 
+    /** เตรียมข้อมูลและตัวช่วยก่อนทดสอบแต่ละกรณี */
     @BeforeEach void setup() {
         reset(accounts, members, firebase);
         UserProfile profile = new UserProfile("uid", "member1", UserRole.MEMBER, "member-1", true);
@@ -57,6 +58,7 @@ class AdminApiTest {
         when(members.patch(anyString(), any())).thenReturn(new MemberSummary("member-1", "Player", null, false, 7));
     }
 
+    /** ทดสอบกรณี allFiveEndpointsRejectUnauthenticatedMemberAndInactiveUsers */
     @Test
     void allFiveEndpointsRejectUnauthenticatedMemberAndInactiveUsers() throws Exception {
         for (String token : new String[]{null, "member", "inactive"}) {
@@ -70,6 +72,7 @@ class AdminApiTest {
         verifyNoInteractions(accounts, members, firebase);
     }
 
+    /** ทดสอบกรณี adminCanManageAccountsWithoutSensitiveResponseFields */
     @Test
     void adminCanManageAccountsWithoutSensitiveResponseFields() throws Exception {
         mvc.perform(post("/api/v1/admin/accounts").header("Authorization", "Bearer admin")
@@ -86,6 +89,7 @@ class AdminApiTest {
         verify(firebase).resetPassword("uid", "test123");
     }
 
+    /** ทดสอบกรณี adminCanCreateAndSoftDisableMembers */
     @Test
     void adminCanCreateAndSoftDisableMembers() throws Exception {
         mvc.perform(post("/api/v1/admin/members").header("Authorization", "Bearer admin")
@@ -97,6 +101,7 @@ class AdminApiTest {
                 .andExpect(jsonPath("$.seedVersion").value(7));
     }
 
+    /** ทดสอบกรณี invalidPayloadsUseExistingJsonErrorWithoutRejectedValues */
     @Test
     void invalidPayloadsUseExistingJsonErrorWithoutRejectedValues() throws Exception {
         for (String body : new String[]{"{", "null", "{}", "{\"temporaryPassword\":\"bad\"}",
@@ -109,6 +114,7 @@ class AdminApiTest {
         verifyNoInteractions(accounts, members, firebase);
     }
 
+    /** ทดสอบกรณี conflictMissingAndDependencyFailuresUseExistingEnvelope */
     @Test
     void conflictMissingAndDependencyFailuresUseExistingEnvelope() throws Exception {
         when(accounts.reserve(any())).thenThrow(new ConflictException());
@@ -125,6 +131,11 @@ class AdminApiTest {
                 .andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.error.code").value("DATA_UNAVAILABLE"));
     }
 
+    /**
+     * เรียก List.of แล้วส่งผลกลับให้ผู้เรียก
+     *
+     * @return รายการค่าชนิด MockHttpServletRequestBuilder
+     */
     private static List<MockHttpServletRequestBuilder> requests() {
         return List.of(post("/api/v1/admin/accounts").content(ACCOUNT),
                 patch("/api/v1/admin/accounts/uid").content("{\"active\":false}"),
@@ -138,16 +149,46 @@ class AdminApiTest {
     @Import({SecurityConfiguration.class, FirebaseBearerTokenFilter.class, ApiErrorWriter.class,
             ApiExceptionHandler.class, AdminAccountController.class, AdminMemberController.class, AdminAccountService.class, AdminMemberService.class})
     static class TestApplication {
+        /**
+         * เรียก mock แล้วส่งผลกลับให้ผู้เรียก
+         *
+         * @return ค่าชนิด AdminAccountDao
+         */
         @Bean AdminAccountDao accounts() { return mock(AdminAccountDao.class); }
+        /**
+         * เรียก mock แล้วส่งผลกลับให้ผู้เรียก
+         *
+         * @return ค่าชนิด AdminMemberDao
+         */
         @Bean AdminMemberDao members() { return mock(AdminMemberDao.class); }
+        /**
+         * เรียก ReadCaches.disabled แล้วส่งผลกลับให้ผู้เรียก
+         *
+         * @return ค่าชนิด ReadCaches
+         */
         @Bean ReadCaches caches() { return ReadCaches.disabled(); }
+        /**
+         * เรียก mock แล้วส่งผลกลับให้ผู้เรียก
+         *
+         * @return ค่าชนิด FirebaseAccountClient
+         */
         @Bean FirebaseAccountClient firebase() { return mock(FirebaseAccountClient.class); }
+        /**
+         * เตรียม ค่าชนิด IdTokenVerifier ให้ Spring นำไปใช้งาน
+         *
+         * @return ค่าชนิด IdTokenVerifier
+         */
         @Bean IdTokenVerifier verifier() {
             return token -> switch (token) {
                 case "admin", "member", "inactive" -> token;
                 default -> throw new BadCredentialsException("Invalid test token");
             };
         }
+        /**
+         * เตรียม ค่าชนิด UserProfileResolver ให้ Spring นำไปใช้งาน
+         *
+         * @return ค่าชนิด UserProfileResolver
+         */
         @Bean UserProfileResolver profiles() {
             return uid -> switch (uid) {
                 case "admin" -> AdminAccountServiceTest.ADMIN;

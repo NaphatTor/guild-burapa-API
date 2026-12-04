@@ -20,10 +20,19 @@ import java.util.Map;
 public class AdminMemberDao {
     private final Firestore firestore;
 
-    /** รับ Firestore มาใช้อ่านและเขียนข้อมูลสมาชิก */
+    /**
+     * รับ Firestore มาใช้อ่านและเขียนข้อมูลสมาชิก
+     *
+     * @param firestore ตัวเชื่อมต่อฐานข้อมูล Firestore
+     */
     public AdminMemberDao(Firestore firestore) { this.firestore = firestore; }
 
-    /** สร้างเอกสารสมาชิกใหม่ด้วย id แบบสุ่ม โดยตั้ง seedVersion เป็น 0 */
+    /**
+     * สร้างเอกสารสมาชิกใหม่ด้วย id แบบสุ่ม โดยตั้ง seedVersion เป็น 0
+     *
+     * @param request ค่า request ชนิด AdminRequests.MemberCreate ที่เมธอดรับมา
+     * @return ข้อมูลสรุปของสมาชิก
+     */
     public MemberSummary create(AdminRequests.MemberCreate request) {
         String memberId = UUID.randomUUID().toString();
         HashMap<String,Object> values = new HashMap<String, Object>();
@@ -37,7 +46,13 @@ public class AdminMemberDao {
         return new MemberSummary(memberId, request.gameName(), request.nickname(), request.active(), 0);
     }
 
-    /** แก้ชื่อเกม ชื่อเล่น และสถานะ active ของสมาชิกใน transaction โดยไม่แตะ seedVersion */
+    /**
+     * แก้ชื่อเกม ชื่อเล่น และสถานะ active ของสมาชิกใน transaction โดยไม่แตะ seedVersion
+     *
+     * @param memberId รหัสสมาชิก
+     * @param request ค่า request ชนิด AdminRequests.MemberPatch ที่เมธอดรับมา
+     * @return ข้อมูลสรุปของสมาชิก
+     */
     public MemberSummary patch(String memberId, AdminRequests.MemberPatch request) {
         DocumentReference reference = firestore.collection("members").document(memberId);
         return AdminFirestore.await(firestore.runTransaction(transaction -> {
@@ -57,7 +72,12 @@ public class AdminMemberDao {
         }));
     }
 
-    /** แปลงเอกสาร Firestore เป็น MemberSummary พร้อมตรวจข้อมูล ถ้าผิดปกติโยน DataUnavailable */
+    /**
+     * แปลงเอกสาร Firestore เป็น MemberSummary พร้อมตรวจข้อมูล ถ้าผิดปกติโยน DataUnavailable
+     *
+     * @param document เอกสารที่ใช้เป็นข้อมูลต้นทาง
+     * @return ข้อมูลสรุปของสมาชิก
+     */
     private static MemberSummary summary(DocumentSnapshot document) {
         if (!document.exists()) throw new ResourceNotFoundException();
         Map<String,Object> data = document.getData();
