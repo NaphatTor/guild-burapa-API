@@ -1,6 +1,6 @@
 # Legacy migration CLI
 
-The complete workflow, private export schema, identity review, member/account linking and Emulator-only first-ADMIN procedure live in the [UI migration guide](https://github.com/NaphatTor/guild-burapa-UI/blob/main/migration/README.md). The authoritative plan is [UI database-api-plan.md](https://github.com/NaphatTor/guild-burapa-UI/blob/main/database-api-plan.md).
+The complete workflow, private export schema, identity review, member/account linking and Emulator-only first-ADMIN procedure live in the [UI migration guide](https://github.com/NaphatTor/guild-burapa-UI/blob/main/migration/README.md).
 
 Build this repository with Java 25 LTS and Maven first. From this root, use `scripts/migrate.ps1 -InputFiles <canonical-export>` for an offline dry-run. Add `-CheckEmulator` for read-only preflight, or explicitly `-Apply` for an additive local import. Emulator operations accept only `FIRESTORE_EMULATOR_HOST=127.0.0.1:8083` or `localhost:8083`, fixed project `burapa-ed6dd`; there is no production mode. No credential is required or copied. Spring is not started by the CLI.
 

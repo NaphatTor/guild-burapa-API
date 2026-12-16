@@ -1,5 +1,3 @@
-Authoritative implementation plan: [UI plan](https://github.com/NaphatTor/guild-burapa-UI/blob/main/database-api-plan.md).
-
 # Phase 2C — Admin API
 
 All endpoints require a Firebase Bearer token and an active `users/{uid}` profile with role `ADMIN`.
