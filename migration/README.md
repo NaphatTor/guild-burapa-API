@@ -12,4 +12,4 @@ The owner has confirmed the current source is repository starter only, with no r
 
 ## Separately authorized production command (2026-10-28)
 
-The statements above describe the original Emulator command, which remains unchanged. An explicitly authorized production starter migration now uses scripts/migrate-production.ps1 with required project/database/source hash/private report and a backup before apply. See [production safeguards and evidence](../docs/deployment.md). Reports/backups must be outside every Git checkout; never copy them into source or weaken the original Emulator guard. Actual apply/rerun succeeded with 13 members / 65 flowers / 79 seed links and zero changes on rerun.
+The statements above describe the original Emulator command, which remains unchanged. An explicitly authorized production starter migration now uses scripts/migrate-production.ps1 with required project/database/source hash/private report and a backup before apply. Reports/backups must be outside every Git checkout; never copy them into source or weaken the original Emulator guard. Actual apply/rerun succeeded with 13 members / 65 flowers / 79 seed links and zero changes on rerun.
